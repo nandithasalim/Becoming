@@ -134,3 +134,14 @@ class FutureSelfProfileOut(FuturePlan):
     story: str
     prompt_version: str
     updated_at: datetime
+
+class ChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("message")
+    @classmethod
+    def _clean(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("message is empty")
+        return v

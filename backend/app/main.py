@@ -24,6 +24,11 @@ from .schemas import (
     GoogleLogin, MeOut, TokenOut, UserOut,
 )
 from .story import build_story
+from fastapi.responses import RedirectResponse, StreamingResponse
+from .db import get_engine, get_session
+from .models import FutureSelf, FutureSelfProfile, Message, User, now
+from .prompts.chat import chat_prompt, chat_system
+from .schemas import ChatIn   # add to your existing .schemas import list
 
 log = logging.getLogger(__name__)
 
@@ -217,3 +222,83 @@ async def make_future_self(
     session.commit()
     session.refresh(profile)
     return FutureSelfProfileOut.model_validate(profile, from_attributes=True)
+
+HISTORY = 10   # how many past messages future-you remembers
+
+
+def sse(data: dict) -> str:
+    """One SSE event: 'data: {json}' + an empty line."""
+    return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@app.post("/me/chat")
+async def chat(
+    body: ChatIn,
+    user: User = Depends(current_user),
+    session: Session = Depends(get_session),
+    llm: LLM = Depends(get_llm),
+):
+    """Talk to your future self. The reply streams back over SSE."""
+    # 1. Check there's a future self to talk to
+    fs = find_future_self(session, user)
+    profile = session.exec(
+        select(FutureSelfProfile).where(FutureSelfProfile.user_id == user.id)
+    ).first()
+    if fs is None or profile is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Meet your future self first")
+
+    # 2. The last 10 messages, oldest first
+    recent = session.exec(
+        select(Message)
+        .where(Message.user_id == user.id)
+        .order_by(Message.created_at.desc())
+        .limit(HISTORY)
+    ).all()
+    history = [(m.role, m.content) for m in reversed(recent)]
+
+    # 3. Save the user's message
+    session.add(Message(user_id=user.id, role="user", content=body.message))
+    session.commit()
+
+    # 4. Build the prompt
+    about = {
+        **answers_out(fs).model_dump(exclude={"dream_done", "updated_at"}),
+        "values": profile.values,
+        "habits": profile.habits,
+        "chapters": [c["title"] for c in profile.chapters],
+        "today_note": profile.today_note,
+    }
+    system = chat_system(about)
+    prompt = chat_prompt(history, body.message)
+    user_id = user.id
+
+    # 5 + 6. Stream the reply, then save it
+    async def events():
+        pieces = []
+        try:
+            async for piece in llm.stream_text(system, prompt, temperature=0.9, max_tokens=400):
+                pieces.append(piece)
+                yield sse({"text": piece})
+        except Exception:
+            log.exception("chat stream failed")
+            yield sse({"error": "Your future self lost the signal. Try again."})
+            return
+
+        reply = "".join(pieces)
+        if not reply.strip():
+            yield sse({"error": "Your future self went quiet. Try again."})
+            return
+
+        with Session(get_engine()) as s:          # its own session: see below
+            msg = Message(user_id=user_id, role="future", content=reply)
+            s.add(msg)
+            s.commit()
+            s.refresh(msg)
+            msg_id = str(msg.id)
+        yield sse({"done": True, "id": msg_id})
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )

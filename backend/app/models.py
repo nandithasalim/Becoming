@@ -80,3 +80,13 @@ class FutureSelfProfile(SQLModel, table=True):
 
     created_at: datetime = Field(default_factory=now)
     updated_at: datetime = Field(default_factory=now)
+
+class Message(SQLModel, table=True):
+
+    __tablename__ = "messages"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
+    role: str = Field(max_length=10)          # "user" or "future"
+    content: str
+    created_at: datetime = Field(default_factory=now, index=True)

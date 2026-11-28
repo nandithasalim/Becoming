@@ -65,7 +65,35 @@ class LLM:
     async def generate_json_text(self, system: str, prompt: str, schema: type[BaseModel],
                                  temperature: float, max_tokens: int) -> str:
         return await self._ask(system, prompt, temperature, max_tokens, schema=schema)
+    
+    async def open_stream(self, system: str, prompt: str, temperature: float, max_tokens: int):
+        """Start a streaming request. Returns something you can `async for` over."""
+        return await self.client.aio.models.generate_content_stream(
+            model=self.model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system,
+                temperature=temperature,
+                max_output_tokens=max_tokens,
+            ),
+        )
 
+    async def stream_text(self, system: str, prompt: str, temperature: float, max_tokens: int):
+        """Give Gemini's reply in small pieces, as it writes them."""
+        stream = await retry(
+            self.open_stream,
+            system=system, prompt=prompt, temperature=temperature, max_tokens=max_tokens,
+            should_retry=temp_should_retry,
+        )
+        usage = None
+        async for chunk in stream:
+            if chunk.usage_metadata:
+                usage = chunk.usage_metadata      # Google sends the token counts with the chunks
+            if chunk.text:
+                yield chunk.text                  # hand this piece out right away
+        if usage:
+            log.info("gemini stream: model=%s in=%s out=%s",
+                     self.model, usage.prompt_token_count, usage.candidates_token_count)
 
 
 class FakeLLM:
@@ -92,3 +120,8 @@ class FakeLLM:
     async def generate_json_text(self, system: str, prompt: str, schema: type[BaseModel],
                                  temperature: float, max_tokens: int) -> str:
         return self._next(system, prompt, temperature, max_tokens)
+    
+    async def stream_text(self, system: str, prompt: str, temperature: float, max_tokens: int):
+        text = self._next(system, prompt, temperature, max_tokens)
+        for i, word in enumerate(text.split(" ")):
+            yield word if i == 0 else " " + word      # one word at a time, like real streaming
