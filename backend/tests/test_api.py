@@ -4,8 +4,8 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 import json
 from app.llm import FakeLLM
-from pydantic import ValidationError
-
+from app.fallback import fallback_plan
+from app.story import build_story
 from app import auth, db, main
 from app.config import Settings, get_settings
 
@@ -209,12 +209,9 @@ def test_resaving_without_dream_keeps_the_dream(client):
 
 
 
-DRAFT = {
-    "story": (
-        "It's 2031. I wake up in Bangalore and open my laptop with coffee. I design tools people use "
-        "every day. I'm calm now, most days. The overthinking that used to fill my evenings is quiet. "
-        "It didn't change in one big moment. It changed in small, boring steps that you are about to start."
-    ),
+# ---------- Phase 2: future-self profile ----------
+
+PLAN = {
     "values": ["calm", "discipline", "courage"],
     "habits": ["20 minutes of design practice", "A walk without your phone", "One honest journal line"],
     "chapters": [
@@ -224,75 +221,122 @@ DRAFT = {
     ],
     "today_note": "You don't have to become me today. Just do one thing I would do.",
 }
+GOOD = json.dumps(PLAN)
+BAD = json.dumps({**PLAN, "chapters": PLAN["chapters"][:2]})   # only 2 chapters: breaks the rule
 
 
 @pytest.fixture
 def fake(client):
     """Swap the real Gemini for FakeLLM in every request."""
-    f = FakeLLM(reply=json.dumps(DRAFT))
+    f = FakeLLM(reply=GOOD)
     main.app.dependency_overrides[main.get_llm] = lambda: f
     return f
 
 
+def make_profile(client):
+    """Log in, save answers, ask for the profile."""
+    h = login(client)
+    client.put("/me/answers", json=ANSWERS, headers=h)
+    return h, client.post("/me/future-self", headers=h)
+
+
+# --- the basics ---
+
 def test_future_self_needs_answers(client, fake):
     h = login(client)
     assert client.post("/me/future-self", headers=h).status_code == 409
-    assert fake.calls == []                       # never asked the AI
+    assert fake.calls == []
 
 
 def test_future_self_is_created(client, fake):
-    h = login(client)
-    client.put("/me/answers", json=ANSWERS, headers=h)
-    r = client.post("/me/future-self", headers=h)
+    _, r = make_profile(client)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["story"] == DRAFT["story"]
-    assert len(body["chapters"]) == 3
-    assert body["prompt_version"] == "future_self_v1"
-    assert "answers_hash" not in body             # internal, never sent to the app
+    assert body["chapters"] == PLAN["chapters"]                 # the plan comes from Gemini
+    assert ANSWERS["role"] in body["story"]                     # the story comes from the template
+    assert body["prompt_version"] == "future_self_v2"
+    assert "answers_hash" not in body
     assert len(fake.calls) == 1
 
 
 def test_prompt_uses_the_users_own_answers(client, fake):
-    h = login(client)
-    client.put("/me/answers", json=ANSWERS, headers=h)
-    client.post("/me/future-self", headers=h)
+    make_profile(client)
     prompt = fake.calls[0]["prompt"]
     assert "<answers>" in prompt
     for trait in ANSWERS["traits"]:
         assert trait in prompt
 
 
+# --- the cache ---
+
 def test_same_answers_reuse_the_saved_profile(client, fake):
-    h = login(client)
-    client.put("/me/answers", json=ANSWERS, headers=h)
-    first = client.post("/me/future-self", headers=h).json()
-    second = client.post("/me/future-self", headers=h).json()
-    assert second == first
-    assert len(fake.calls) == 1                   # 2 requests, only 1 AI call
+    h, first = make_profile(client)
+    second = client.post("/me/future-self", headers=h)
+    assert second.json() == first.json()
+    assert len(fake.calls) == 1
 
 
 def test_resaving_same_answers_still_reuses(client, fake):
-    h = login(client)
+    h, _ = make_profile(client)
     client.put("/me/answers", json=ANSWERS, headers=h)
-    client.post("/me/future-self", headers=h)
-    client.put("/me/answers", json=ANSWERS, headers=h)   # updated_at changes, answers don't
     client.post("/me/future-self", headers=h)
     assert len(fake.calls) == 1
 
 
 def test_changed_answers_make_a_new_profile(client, fake):
-    h = login(client)
-    client.put("/me/answers", json=ANSWERS, headers=h)
-    client.post("/me/future-self", headers=h)
+    h, _ = make_profile(client)
     client.put("/me/answers", json={**ANSWERS, "feel": "free"}, headers=h)
     client.post("/me/future-self", headers=h)
     assert len(fake.calls) == 2
 
 
-def test_bad_ai_reply_is_rejected(client, fake):
-    h = login(client)
-    client.put("/me/answers", json=ANSWERS, headers=h)
-    fake.reply = json.dumps({**DRAFT, "chapters": DRAFT["chapters"][:2]})   # only 2 chapters
-    with pytest.raises(ValidationError):
-        client.post("/me/future-self", headers=h)
+# --- the repair loop ---
+
+def test_repair_fixes_a_bad_reply(client, fake):
+    fake.replies = [BAD, GOOD]
+    _, r = make_profile(client)
+    assert r.json()["prompt_version"] == "future_self_v2"       # the AI plan, not the backup
+    assert len(fake.calls) == 2
+    repair = fake.calls[1]["prompt"]
+    assert "<answers>" in repair                                # the question is still there
+    assert "chapters" in repair and "at least 3" in repair      # it was shown its mistake
+
+
+def test_reply_that_is_not_json_is_repaired(client, fake):
+    fake.replies = ["Sorry, I can't do that.", GOOD]
+    _, r = make_profile(client)
+    assert r.json()["prompt_version"] == "future_self_v2"
+
+
+# --- the fallback ---
+
+def test_at_most_two_repairs_then_fallback(client, fake):
+    fake.replies = [BAD, BAD, BAD, GOOD]                         # good on the 4th try: too late
+    _, r = make_profile(client)
+    assert r.status_code == 200
+    assert r.json()["prompt_version"] == "fallback"
+    assert r.json()["values"] == ANSWERS["traits"]               # built from their traits
+    assert len(fake.calls) == 3                                  # 1 try + 2 repairs
+
+
+def test_gemini_down_uses_fallback(client, fake):
+    fake.error = RuntimeError("Gemini is down")
+    _, r = make_profile(client)
+    assert r.status_code == 200
+    assert r.json()["prompt_version"] == "fallback"
+
+
+def test_fallback_is_not_reused(client, fake):
+    fake.replies = [BAD, BAD, BAD, GOOD]
+    h, first = make_profile(client)
+    assert first.json()["prompt_version"] == "fallback"
+    second = client.post("/me/future-self", headers=h)           # next visit: try the AI again
+    assert second.json()["prompt_version"] == "future_self_v2"
+
+
+def test_templates_fit_the_longest_answers():
+    long = "x" * 60                                               # the max typed answer
+    a = {"role": long, "place": long, "feel": long,
+         "traits": ["a" * 60, "b" * 60, "c" * 60], "let_go": [long] * 5}
+    fallback_plan(a)                                              # raises if a rule is broken
+    assert len(build_story(a)) > 0

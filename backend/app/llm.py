@@ -57,15 +57,14 @@ class LLM:
             raise ValueError("No response from Gemini API")
         return response.text               # always gives back plain text
 
-    # 3a. For chat: just the text
+    # 3a. For chat: just the text , schema is None
     async def generate_text(self, system: str, prompt: str, temperature: float, max_tokens: int) -> str:
         return await self._ask(system, prompt, temperature, max_tokens)
 
-    # 3b. For the profile: JSON, checked
-    async def generate_json(self, system: str, prompt: str, schema: type[BaseModel],
-                            temperature: float, max_tokens: int) -> BaseModel:
-        text = await self._ask(system, prompt, temperature, max_tokens, schema=schema)
-        return schema.model_validate_json(text)
+    # 3b. For the profile: schema is added 
+    async def generate_json_text(self, system: str, prompt: str, schema: type[BaseModel],
+                                 temperature: float, max_tokens: int) -> str:
+        return await self._ask(system, prompt, temperature, max_tokens, schema=schema)
 
 
 
@@ -73,17 +72,23 @@ class FakeLLM:
     """A pretend LLM for tests: same methods as LLM, but never calls Google."""
 
     def __init__(self, reply: str = "Fake reply from the future."):
-        self.reply = reply      # for generate_json, give a JSON string here
+        self.replies = [reply]   # replies used in order; the last one repeats
+        self.error = None        # set an exception here to pretend Gemini is down
         self.calls = []
         self.model = "fake"
 
-    async def generate_text(self, system: str, prompt: str, temperature: float, max_tokens: int) -> str:
+    def _next(self, system, prompt, temperature, max_tokens) -> str:
         self.calls.append({"system": system, "prompt": prompt,
                            "temperature": temperature, "max_tokens": max_tokens})
-        return self.reply
+        if self.error:
+            raise self.error
+        if len(self.replies) > 1:
+            return self.replies.pop(0)
+        return self.replies[0]
 
-    async def generate_json(self, system: str, prompt: str, schema: type[BaseModel],
-                            temperature: float, max_tokens: int) -> BaseModel:
-        self.calls.append({"system": system, "prompt": prompt,
-                           "temperature": temperature, "max_tokens": max_tokens})
-        return schema.model_validate_json(self.reply)  
+    async def generate_text(self, system: str, prompt: str, temperature: float, max_tokens: int) -> str:
+        return self._next(system, prompt, temperature, max_tokens)
+
+    async def generate_json_text(self, system: str, prompt: str, schema: type[BaseModel],
+                                 temperature: float, max_tokens: int) -> str:
+        return self._next(system, prompt, temperature, max_tokens)

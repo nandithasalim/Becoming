@@ -1,6 +1,7 @@
 """Future Self API: accounts, onboarding answers, and the AI future-self profile."""
 import hashlib
 import json
+import logging
 from functools import lru_cache
 
 from fastapi import Depends, FastAPI, HTTPException, status
@@ -9,17 +10,22 @@ from fastapi.responses import RedirectResponse
 from sqlmodel import Session, select
 
 from . import questions as Q
-from .ai_schemas import FutureSelfDraft
+from .ai_schemas import FuturePlan
 from .auth import create_token, current_user, upsert_user, verify_google_token
 from .config import Settings, get_settings
 from .db import get_session
+from .fallback import fallback_plan
 from .llm import LLM
 from .models import FutureSelf, FutureSelfProfile, User, now
 from .prompts.future_self import PROMPT_VERSION, system_prompt, user_prompt
+from .repair import generate_valid
 from .schemas import (
     AnswersIn, AnswersOut, DevLogin, Dream, FutureSelfProfileOut,
     GoogleLogin, MeOut, TokenOut, UserOut,
 )
+from .story import build_story
+
+log = logging.getLogger(__name__)
 
 app = FastAPI(title="Future Self API", version="0.1.0")
 app.add_middleware(
@@ -164,7 +170,6 @@ async def make_future_self(
     if fs is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Answer the questions first")
 
-    # Only the real answers: no timestamps
     answers = answers_out(fs).model_dump(exclude={"dream_done", "updated_at"})
     h = answers_hash(answers)
 
@@ -173,26 +178,39 @@ async def make_future_self(
     ).first()
 
     if profile is not None and profile.answers_hash == h:
-        return FutureSelfProfileOut.model_validate(profile, from_attributes=True)   # cache hit: free
+        return FutureSelfProfileOut.model_validate(profile, from_attributes=True)   # cache hit
 
-    draft = await llm.generate_json(
-        system=system_prompt(),
-        prompt=user_prompt(answers),
-        schema=FutureSelfDraft,
-        temperature=0.8,
-        max_tokens=2000,
-    )
-    data = draft.model_dump()   # chapters become plain dicts, ready for the JSON column
+    # 1. Story: always the template
+    story = build_story(answers)
+
+    # 2. Plan: Gemini with repair, or the backup
+    try:
+        plan = await generate_valid(
+            llm,
+            system=system_prompt(),
+            prompt=user_prompt(answers),
+            schema=FuturePlan,
+            temperature=0.8,
+            max_tokens=1500,
+        )
+        version, saved_hash, made_by = PROMPT_VERSION, h, llm.model
+    except Exception:
+        log.exception("AI plan failed, using the fallback plan")
+        plan = fallback_plan(answers)
+        version, saved_hash, made_by = "fallback", "", "template"
+
+    # 3. Join them for the table
+    data = {**plan.model_dump(), "story": story}
 
     if profile is None:
         profile = FutureSelfProfile(user_id=user.id, **data,
-                                    prompt_version=PROMPT_VERSION, model=llm.model, answers_hash=h)
+                                    prompt_version=version, model=made_by, answers_hash=saved_hash)
     else:
         for k, v in data.items():
             setattr(profile, k, v)
-        profile.prompt_version = PROMPT_VERSION
-        profile.model = llm.model
-        profile.answers_hash = h
+        profile.prompt_version = version
+        profile.model = made_by
+        profile.answers_hash = saved_hash
         profile.updated_at = now()
 
     session.add(profile)
