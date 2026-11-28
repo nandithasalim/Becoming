@@ -340,3 +340,84 @@ def test_templates_fit_the_longest_answers():
          "traits": ["a" * 60, "b" * 60, "c" * 60], "let_go": [long] * 5}
     fallback_plan(a)                                              # raises if a rule is broken
     assert len(build_story(a)) > 0
+
+# ---------- chat ----------
+
+def sse_events(r):
+    """Split an SSE response into its JSON events."""
+    return [json.loads(line[5:]) for line in r.text.split("\n") if line.startswith("data:")]
+
+
+def chat(client, h, text):
+    return client.post("/me/chat", json={"message": text}, headers=h)
+
+
+def test_chat_needs_a_future_self(client, fake):
+    h = login(client)
+    assert chat(client, h, "hi").status_code == 409
+
+
+def test_chat_rejects_empty_message(client, fake):
+    h, _ = make_profile(client)
+    assert chat(client, h, "   ").status_code == 422
+
+
+def test_chat_streams_the_reply(client, fake):
+    h, _ = make_profile(client)
+    fake.replies = ["I remember that fear. Go anyway."]
+    r = chat(client, h, "Should I skip the gym?")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/event-stream")
+    events = sse_events(r)
+    pieces = [e["text"] for e in events if "text" in e]
+    assert len(pieces) > 1                                   # came in pieces, not all at once
+    assert "".join(pieces) == "I remember that fear. Go anyway."
+    assert events[-1]["done"] is True                        # the last event says it's finished
+
+
+def test_chat_saves_both_messages(client, fake):
+    h, _ = make_profile(client)
+    fake.replies = ["Go anyway."]
+    chat(client, h, "Should I skip the gym?")
+    msgs = client.get("/me/messages", headers=h).json()
+    assert [(m["role"], m["content"]) for m in msgs] == [
+        ("user", "Should I skip the gym?"),
+        ("future", "Go anyway."),
+    ]
+
+
+def test_prompt_knows_who_future_you_is(client, fake):
+    h, _ = make_profile(client)
+    chat(client, h, "hi")
+    system = fake.calls[-1]["system"]
+    assert "<profile>" in system
+    for trait in ANSWERS["traits"]:
+        assert trait in system
+
+
+def test_chat_remembers_the_conversation(client, fake):
+    h, _ = make_profile(client)
+    fake.replies = ["Twenty minutes, then rest."]
+    chat(client, h, "Should I skip the gym?")
+    chat(client, h, "Why twenty?")
+    prompt = fake.calls[-1]["prompt"]
+    assert "Should I skip the gym?" in prompt                # the earlier question
+    assert "Twenty minutes, then rest." in prompt            # and future-you's earlier answer
+    assert prompt.count("Why twenty?") == 1                  # the new message only once
+
+
+def test_chat_error_sends_an_error_event(client, fake):
+    h, _ = make_profile(client)
+    fake.error = RuntimeError("Gemini is down")
+    r = chat(client, h, "hello?")
+    assert r.status_code == 200                              # the stream had already started
+    assert "error" in sse_events(r)[-1]
+    msgs = client.get("/me/messages", headers=h).json()
+    assert [m["role"] for m in msgs] == ["user"]             # no broken reply saved
+
+
+def test_users_do_not_see_each_others_chat(client, fake):
+    a, _ = make_profile(client)
+    chat(client, a, "my secret")
+    b = login(client, "b@example.com")
+    assert client.get("/me/messages", headers=b).json() == []

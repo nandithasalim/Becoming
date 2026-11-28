@@ -20,15 +20,15 @@ from .models import FutureSelf, FutureSelfProfile, User, now
 from .prompts.future_self import PROMPT_VERSION, system_prompt, user_prompt
 from .repair import generate_valid
 from .schemas import (
-    AnswersIn, AnswersOut, DevLogin, Dream, FutureSelfProfileOut,
-    GoogleLogin, MeOut, TokenOut, UserOut,
+    AnswersIn, AnswersOut, ChatIn, DevLogin, Dream, FutureSelfProfileOut,
+    GoogleLogin, MeOut, MessageOut, TokenOut, UserOut,
 )
 from .story import build_story
 from fastapi.responses import RedirectResponse, StreamingResponse
 from .db import get_engine, get_session
 from .models import FutureSelf, FutureSelfProfile, Message, User, now
 from .prompts.chat import chat_prompt, chat_system
-from .schemas import ChatIn   # add to your existing .schemas import list
+
 
 log = logging.getLogger(__name__)
 
@@ -248,13 +248,7 @@ async def chat(
         raise HTTPException(status.HTTP_409_CONFLICT, "Meet your future self first")
 
     # 2. The last 10 messages, oldest first
-    recent = session.exec(
-        select(Message)
-        .where(Message.user_id == user.id)
-        .order_by(Message.created_at.desc())
-        .limit(HISTORY)
-    ).all()
-    history = [(m.role, m.content) for m in reversed(recent)]
+    history = [(m.role, m.content) for m in last_messages(session, user.id, HISTORY)]
 
     # 3. Save the user's message
     session.add(Message(user_id=user.id, role="user", content=body.message))
@@ -302,3 +296,20 @@ async def chat(
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+def last_messages(session: Session, user_id, n: int) -> list[Message]:
+    """The user's last n messages, oldest first."""
+    recent = session.exec(
+        select(Message)
+        .where(Message.user_id == user_id)
+        .order_by(Message.created_at.desc())
+        .limit(n)
+    ).all()
+    return list(reversed(recent))
+@app.get("/me/messages", response_model=list[MessageOut])
+def get_messages(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Past chat for the chat page, oldest first."""
+    return [
+        MessageOut(role=m.role, content=m.content, created_at=m.created_at)
+        for m in last_messages(session, user.id, 30)
+    ]

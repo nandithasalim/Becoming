@@ -145,3 +145,8 @@ class ChatIn(BaseModel):
         if not v:
             raise ValueError("message is empty")
         return v
+    
+class MessageOut(BaseModel):
+    role: str          # "user" or "future"
+    content: str
+    created_at: datetime
