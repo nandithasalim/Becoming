@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-PROMPT_VERSION = "future_self_v1"   # change the prompt? make a v2 file and bump this
+PROMPT_VERSION = "future_self_v2"   # change the prompt? make a v2 file and bump this
 
 _DIR = Path(__file__).parent        # the folder this file is in: app/prompts/
 

@@ -11,11 +11,10 @@ class Chapter(BaseModel):
     days: int = Field(ge=7, le=30)                           # how long it lasts: 7 to 30 days
 
 
-class FutureSelfDraft(BaseModel):
-    """Everything Gemini writes about the future self. The traits are NOT here: the user chose those."""
+class FuturePlan(BaseModel):
+    """What Gemini writes: the plan. The story is NOT here: story.py builds it."""
 
-    story: str = Field(min_length=200, max_length=900)                    # future-you's story, in first person
-    values: list[str] = Field(min_length=3, max_length=3)                 # exactly 3 values
-    habits: list[str] = Field(min_length=3, max_length=3)                 # exactly 3 small daily habits
-    chapters: list[Chapter] = Field(min_length=3, max_length=5)           # 3 to 5 chapters
-    today_note: str = Field(min_length=20, max_length=200)                # today's note from future-you
+    values: list[str] = Field(min_length=3, max_length=3)
+    habits: list[str] = Field(min_length=3, max_length=3)
+    chapters: list[Chapter] = Field(min_length=3, max_length=5)
+    today_note: str = Field(min_length=20, max_length=200)

@@ -131,5 +131,6 @@ class MeOut(BaseModel):
 
 class FutureSelfProfileOut(FutureSelfDraft):
     """The draft's 5 fields + when and how it was made."""
+    story: str
     prompt_version: str
     updated_at: datetime
