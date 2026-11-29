@@ -1,5 +1,8 @@
 from google import genai
 from google.genai import types
+import time
+
+from .observe import event
 from .retry import retry
 from .config import get_settings
 import logging
@@ -20,6 +23,8 @@ class LLM:
     def __init__(self):
         settings = get_settings()
         self.model = settings.llm_model
+        self.price_in = settings.llm_price_in_per_m
+        self.price_out = settings.llm_price_out_per_m
         self.client = genai.Client(api_key=settings.gemini_api_key, http_options=types.HttpOptions(timeout=30000,api_version="v1beta"))
 
     # 1. The courier: only sends the request to Google
@@ -39,7 +44,18 @@ class LLM:
         )
 
     # 2. The shared steps, written ONCE
+    def _log_call(self, kind: str, usage, started: float) -> None:
+        """One JSON line per Gemini call: tokens, time, cost."""
+        tokens_in = (usage.prompt_token_count or 0) if usage else 0
+        tokens_out = (usage.candidates_token_count or 0) if usage else 0
+        cost = (tokens_in * self.price_in + tokens_out * self.price_out) / 1_000_000
+        event(log, "llm_call", kind=kind, model=self.model,
+              in_tokens=tokens_in, out_tokens=tokens_out,
+              ms=round((time.perf_counter() - started) * 1000),
+              cost_usd=round(cost, 6))
+
     async def _ask(self, system: str, prompt: str, temperature: float, max_tokens: int, schema=None) -> str:
+        started = time.perf_counter()
         response = await retry(
             self.call_gemini,
             system=system,
@@ -49,10 +65,7 @@ class LLM:
             schema=schema,                 # None for text, a class for JSON
             should_retry=temp_should_retry,
         )
-        usage = response.usage_metadata
-        if usage:
-            log.info("gemini call: model=%s in=%s out=%s",
-                     self.model, usage.prompt_token_count, usage.candidates_token_count)
+        self._log_call("json" if schema else "text", response.usage_metadata, started)
         if not response.text:
             raise ValueError("No response from Gemini API")
         return response.text               # always gives back plain text
@@ -80,6 +93,7 @@ class LLM:
 
     async def stream_text(self, system: str, prompt: str, temperature: float, max_tokens: int):
         """Give Gemini's reply in small pieces, as it writes them."""
+        started = time.perf_counter()
         stream = await retry(
             self.open_stream,
             system=system, prompt=prompt, temperature=temperature, max_tokens=max_tokens,
@@ -91,9 +105,7 @@ class LLM:
                 usage = chunk.usage_metadata      # Google sends the token counts with the chunks
             if chunk.text:
                 yield chunk.text                  # hand this piece out right away
-        if usage:
-            log.info("gemini stream: model=%s in=%s out=%s",
-                     self.model, usage.prompt_token_count, usage.candidates_token_count)
+        self._log_call("stream", usage, started)
 
 
 class FakeLLM:

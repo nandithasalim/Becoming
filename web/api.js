@@ -38,6 +38,51 @@ export async function saveDream(dream) {
   return call('/me/dream', { method: 'PUT', body: dream });
 }
 
+/** Makes (or reuses) the future-self profile: { story, values, habits, chapters, today_note, ... }. */
+export async function getFutureSelf() {
+  return call('/me/future-self', { method: 'POST' });
+}
+
+/** Past chat, oldest first: [{ role: 'user' | 'future', content }]. Empty if the backend has no history route yet. */
+export async function getMessages() {
+  try { return await call('/me/messages'); }
+  catch (e) { if (e.status === 404 || e.status === 405) return []; throw e; }
+}
+
+/**
+ * Sends a message and streams the reply.
+ * onText(piece) runs for every piece as it arrives; resolves with the final { done, id } event.
+ * The server sends SSE: lines "data: {json}" separated by a blank line.
+ */
+export async function streamChat(message, onText) {
+  const headers = { 'Content-Type': 'application/json', Accept: 'text/event-stream' };
+  const token = store.get();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(CFG.apiBase.replace(/\/$/, '') + '/me/chat', { method: 'POST', headers, body: JSON.stringify({ message }) });
+  if (res.status === 401) { store.clear(); throw Object.assign(new Error('signed out'), { status: 401 }); }
+  if (!res.ok) throw Object.assign(new Error(await res.text()), { status: res.status });
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let cut;
+    while ((cut = buffer.indexOf('\n\n')) !== -1) {          // one full event is ready
+      const event = buffer.slice(0, cut); buffer = buffer.slice(cut + 2);
+      const data = event.split('\n').filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trimStart()).join('\n');
+      if (!data) continue;
+      const msg = JSON.parse(data);
+      if (msg.error) throw Object.assign(new Error(msg.error), { stream: true });
+      if (msg.text) onText(msg.text);
+      if (msg.done) return msg;
+    }
+  }
+  throw Object.assign(new Error('The signal dropped before the reply finished.'), { stream: true });
+}
+
 async function finishLogin(path, body) {
   const { token, user } = await call(path, { method: 'POST', body });
   store.set(token);

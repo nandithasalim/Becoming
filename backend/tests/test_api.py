@@ -421,3 +421,10 @@ def test_users_do_not_see_each_others_chat(client, fake):
     chat(client, a, "my secret")
     b = login(client, "b@example.com")
     assert client.get("/me/messages", headers=b).json() == []
+
+def test_every_response_has_a_ticket(client):
+    r = client.get("/health")
+    assert len(r.headers["X-Request-ID"]) == 12              # a new ticket was made
+
+    r = client.get("/health", headers={"X-Request-ID": "abc123"})
+    assert r.headers["X-Request-ID"] == "abc123"             # a ticket sent in is reused

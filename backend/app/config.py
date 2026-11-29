@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     dev_login: bool = False
     gemini_api_key: str = ""
     llm_model: str = "gemini-flash-lite-latest"
+    # Gemini price in US dollars per 1 million tokens (fill in .env from Google's pricing page)
+    llm_price_in_per_m: float = 0.0
+    llm_price_out_per_m: float = 0.0
     # Comma-separated list of front-end origins allowed to call the API.
     cors_origins: str = "http://localhost:8000,http://127.0.0.1:8000"
 

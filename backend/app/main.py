@@ -3,8 +3,10 @@ import hashlib
 import json
 import logging
 from functools import lru_cache
-
-from fastapi import Depends, FastAPI, HTTPException, status
+import time
+import uuid
+from .observe import event, request_id, setup_logging
+from fastapi import Depends, FastAPI, HTTPException, status, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from sqlmodel import Session, select
@@ -29,7 +31,7 @@ from .db import get_engine, get_session
 from .models import FutureSelf, FutureSelfProfile, Message, User, now
 from .prompts.chat import chat_prompt, chat_system
 
-
+setup_logging()
 log = logging.getLogger(__name__)
 
 app = FastAPI(title="Future Self API", version="0.1.0")
@@ -39,6 +41,21 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def give_ticket(request: Request, call_next):
+    """Give every request a ticket number, and log one line when it's answered."""
+    rid = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    request_id.set(rid)                          # pin the badge: every log line now shows it
+    started = time.perf_counter()                # start the stopwatch
+
+    response = await call_next(request)          # run the real endpoint
+
+    ms = round((time.perf_counter() - started) * 1000)
+    response.headers["X-Request-ID"] = rid       # send the ticket back to the browser
+    event(log, "request", method=request.method, path=request.url.path,
+          status=response.status_code, ms=ms)
+    return response
 
 
 def user_out(u: User) -> UserOut:

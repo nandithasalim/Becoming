@@ -580,6 +580,9 @@ $('chk').addEventListener('click', () => {
 });
 $('askf').addEventListener('submit', (e) => {
   e.preventDefault(); const v = $('q').value.trim(); if (!v) return;
+  // with an account, the question opens the real conversation with future you
+  if (api.apiEnabled && api.isSignedIn()) { location.href = './talk.html?q=' + encodeURIComponent(v); return; }
+  if (api.apiEnabled) { openSignIn(); return; }
   $('youq').textContent = `You asked: "${v}"`;
   $('reply').textContent = `"Pick the option you'd be proud of a year from now. I usually did. And on the days I didn't, I forgave myself and went again."`;
   $('rb').classList.add('on'); $('q').value = '';
