@@ -3,6 +3,8 @@ import json
 from pathlib import Path
 
 CHAT_PROMPT_VERSION = "chat_v1"
+CHAT_TEMPERATURE = 0.9      # shared by /me/chat and the evals, so they test the real settings
+CHAT_MAX_TOKENS = 400
 
 _DIR = Path(__file__).parent
 

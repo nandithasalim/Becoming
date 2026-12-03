@@ -29,7 +29,7 @@ from .story import build_story
 from fastapi.responses import RedirectResponse, StreamingResponse
 from .db import get_engine, get_session
 from .models import FutureSelf, FutureSelfProfile, Message, User, now
-from .prompts.chat import chat_prompt, chat_system
+from .prompts.chat import CHAT_MAX_TOKENS, CHAT_TEMPERATURE, chat_prompt, chat_system
 
 setup_logging()
 log = logging.getLogger(__name__)
@@ -287,7 +287,7 @@ async def chat(
     async def events():
         pieces = []
         try:
-            async for piece in llm.stream_text(system, prompt, temperature=0.9, max_tokens=400):
+            async for piece in llm.stream_text(system, prompt, temperature=CHAT_TEMPERATURE, max_tokens=CHAT_MAX_TOKENS):
                 pieces.append(piece)
                 yield sse({"text": piece})
         except Exception:
