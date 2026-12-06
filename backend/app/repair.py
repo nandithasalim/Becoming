@@ -1,10 +1,8 @@
 import logging
 
 from pydantic import BaseModel, ValidationError
-from .llm import LLM
 log = logging.getLogger(__name__)
 
-llm=LLM()
 
 def list_problems(e: ValidationError) -> str:
     lines = []

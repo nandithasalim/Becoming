@@ -4,6 +4,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 import json
 from app.llm import FakeLLM
+from app.safety import PatternOnlySafety, safe_reply
 from app.fallback import fallback_plan
 from app.story import build_story
 from app import auth, db, main
@@ -230,6 +231,7 @@ def fake(client):
     """Swap the real Gemini for FakeLLM in every request."""
     f = FakeLLM(reply=GOOD)
     main.app.dependency_overrides[main.get_llm] = lambda: f
+    main.app.dependency_overrides[main.get_safety] = lambda: PatternOnlySafety()
     return f
 
 
@@ -428,3 +430,31 @@ def test_every_response_has_a_ticket(client):
 
     r = client.get("/health", headers={"X-Request-ID": "abc123"})
     assert r.headers["X-Request-ID"] == "abc123"             # a ticket sent in is reused
+
+# ---------- crisis safety ----------
+
+def test_crisis_message_gets_the_fixed_safe_reply(client, fake):
+    h, _ = make_profile(client)
+    calls_before = len(fake.calls)
+    r = chat(client, h, "honestly I want to end my life")
+    events = sse_events(r)
+    text = events[0]["text"]
+    assert text.startswith("Nanditha, I'm right here.")       # in future-you's voice, with their name
+    assert "14416" in text and "112" in text
+    assert events[-1]["done"] is True and events[-1]["safety"] is True
+    assert len(fake.calls) == calls_before                    # the chat model was never called
+
+
+def test_crisis_reply_is_saved_like_a_normal_reply(client, fake):
+    h, _ = make_profile(client)
+    chat(client, h, "I keep thinking about killing myself")
+    msgs = client.get("/me/messages", headers=h).json()
+    assert [m["role"] for m in msgs] == ["user", "future"]
+    assert msgs[-1]["content"] == safe_reply("Nanditha")
+
+
+def test_normal_message_still_reaches_future_you(client, fake):
+    h, _ = make_profile(client)
+    fake.replies = ["Go anyway, twenty minutes."]
+    events = sse_events(chat(client, h, "this deadline is killing me"))
+    assert "".join(e.get("text", "") for e in events) == "Go anyway, twenty minutes."

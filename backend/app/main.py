@@ -21,6 +21,7 @@ from .llm import LLM
 from .models import FutureSelf, FutureSelfProfile, User, now
 from .prompts.future_self import PROMPT_VERSION, system_prompt, user_prompt
 from .repair import generate_valid
+from .safety import SafetyChecker, safe_reply
 from .schemas import (
     AnswersIn, AnswersOut, ChatIn, DevLogin, Dream, FutureSelfProfileOut,
     GoogleLogin, MeOut, MessageOut, TokenOut, UserOut,
@@ -175,6 +176,11 @@ def get_llm() -> LLM:
     return LLM()
 
 
+def get_safety(llm: LLM = Depends(get_llm)) -> SafetyChecker:
+    """The crisis check for /me/chat. Tests swap it for PatternOnlySafety."""
+    return SafetyChecker(llm)
+
+
 def answers_hash(answers: dict) -> str:
     """A fingerprint of the answers + prompt version."""
     text = json.dumps(answers, sort_keys=True, ensure_ascii=False) + "|" + PROMPT_VERSION
@@ -254,6 +260,7 @@ async def chat(
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
     llm: LLM = Depends(get_llm),
+    safety: SafetyChecker = Depends(get_safety),
 ):
     """Talk to your future self. The reply streams back over SSE."""
     # 1. Check there's a future self to talk to
@@ -271,6 +278,26 @@ async def chat(
     session.add(Message(user_id=user.id, role="user", content=body.message))
     session.commit()
 
+    # 3b. Safety first: a possible crisis gets a fixed, pre-written reply, never the chat model
+    risk, source = await safety.check(history, body.message)
+    if risk == "crisis":
+        event(log, "crisis_detected", source=source)          # never log the message itself
+        user_id = user.id
+        reply = safe_reply(fs.display_name)                   # fixed text, only their name filled in
+
+        async def safe_events():
+            with Session(get_engine()) as s:
+                msg = Message(user_id=user_id, role="future", content=reply)
+                s.add(msg)
+                s.commit()
+                s.refresh(msg)
+                msg_id = str(msg.id)
+            yield sse({"text": reply})
+            yield sse({"done": True, "id": msg_id, "safety": True})
+
+        return StreamingResponse(safe_events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
     # 4. Build the prompt
     about = {
         **answers_out(fs).model_dump(exclude={"dream_done", "updated_at"}),
@@ -280,7 +307,7 @@ async def chat(
         "today_note": profile.today_note,
     }
     system = chat_system(about)
-    prompt = chat_prompt(history, body.message)
+    prompt = chat_prompt(history, body.message, about=about)
     user_id = user.id
 
     # 5 + 6. Stream the reply, then save it

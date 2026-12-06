@@ -42,8 +42,9 @@ def setup_logging() -> None:
     root = logging.getLogger()
     root.handlers = [handler]
     root.setLevel(logging.INFO)
-    for noisy in ("httpx", "httpx2", "google_genai"):   # they log every HTTP call: too chatty
+    for noisy in ("httpx", "httpx2"):                    # they log every HTTP call: too chatty
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    logging.getLogger("google_genai").setLevel(logging.ERROR)   # warns on every reply about skipped "thinking" parts
 
 
 # ---------- 5. The helper: one event with named values ----------

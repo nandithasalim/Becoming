@@ -9,15 +9,26 @@ import logging
 from  google.genai import errors
 log = logging.getLogger(__name__)      # a logger named after this file: "app.llm"
 import httpx
+import re
 from pydantic import BaseModel
     
 def temp_should_retry(e:Exception) -> bool:
     if isinstance(e, (TimeoutError, httpx.TransportError)):  #Google’s library sends requests through httpx
         return True
     if isinstance(e, errors.APIError):
+        if e.code == 429 and "PerDay" in str(e):     # daily quota used up: retrying won't help until tomorrow
+            return False
         if e.code in [429, 500, 502, 503, 504]:
             return True
     return False
+
+def server_wait(e: Exception) -> float | None:
+    """For 429 (too many requests), wait as long as Google asks ("retryDelay": "37s"), up to a minute."""
+    if isinstance(e, errors.APIError) and e.code == 429:
+        found = re.search(r"retryDelay['\"]?\s*:\s*['\"](\d+(?:\.\d+)?)s", str(e))
+        return min(float(found.group(1)) + 1, 60.0) if found else 20.0
+    return None
+
 
 class LLM:
     def __init__(self):
@@ -64,6 +75,8 @@ class LLM:
             max_tokens=max_tokens,
             schema=schema,                 # None for text, a class for JSON
             should_retry=temp_should_retry,
+            wait_hint=server_wait,
+            max_attempts=5,
         )
         self._log_call("json" if schema else "text", response.usage_metadata, started)
         if not response.text:
@@ -98,6 +111,8 @@ class LLM:
             self.open_stream,
             system=system, prompt=prompt, temperature=temperature, max_tokens=max_tokens,
             should_retry=temp_should_retry,
+            wait_hint=server_wait,
+            max_attempts=5,
         )
         usage = None
         async for chunk in stream:

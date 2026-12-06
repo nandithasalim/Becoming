@@ -88,6 +88,16 @@
   .stamp{align-self:center;font-size:10.5px;letter-spacing:.3em;text-transform:uppercase;color:var(--faint);margin:0}
   .stamp.bad{color:#ffb3b3;text-align:center;max-width:320px;line-height:1.7}
   .them.cut{opacity:.55}
+  /* the crisis reply: calmer, smaller, easy to read; never the big glowing style */
+  .them.care{font-size:clamp(19px,2.6vw,22px);line-height:1.55;white-space:pre-line;max-width:560px;text-shadow:none}
+  .them.care .w{animation-duration:.4s}
+  .help{align-self:center;display:flex;flex-direction:column;gap:10px;width:100%;max-width:400px;animation:send .6s cubic-bezier(.16,1,.3,1) both}
+  .help a,.help button{display:flex;align-items:center;justify-content:center;min-height:52px;padding:0 20px;border-radius:16px;
+    border:1px solid rgba(244,240,255,.3);background:rgba(255,255,255,.07);color:var(--ink);text-decoration:none;font:inherit;font-size:16px;cursor:pointer}
+  .help a.first{background:#F4F0FF;color:#1b1430;border-color:transparent;font-weight:600}
+  .help a:hover,.help button:hover{background:rgba(255,255,255,.14)}
+  .help a.first:hover{background:#fff}
+  .help small{display:block;text-align:center;font-size:12px;color:var(--faint);margin-top:2px}
   .mark{align-self:center;display:flex;align-items:center;gap:14px;width:100%;margin:4px 0}
   .mark::before,.mark::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent)}
   .mark span{font-size:10.5px;letter-spacing:.3em;text-transform:uppercase;color:var(--faint)}
@@ -262,10 +272,34 @@ function showPast(messages) {
       const el = document.createElement('p'); el.className = 'line me past';
       el.innerHTML = '<small>You · 2026</small>'; el.appendChild(document.createTextNode(m.content)); add(el);
     } else {
-      const el = document.createElement('p'); el.className = 'line them past'; el.textContent = m.content; add(el);
+      const el = document.createElement('p'); el.className = 'line them past' + (isCare(m.content) ? ' care' : '');
+      el.textContent = m.content; add(el);
     }
   }
   mark('Now');
+}
+
+// ---------- crisis help: one tap to call, one tap to reach someone they trust ----------
+const TEXT_TO_SEND = "I'm not okay tonight. Can you talk?";
+const isCare = (text) => text.includes('Tele-MANAS');
+
+function showHelp() {
+  const box = document.createElement('div'); box.className = 'help';
+  box.innerHTML = `
+    <a class="first" href="tel:14416">Call Tele-MANAS · 14416</a>
+    <a href="tel:18008914416">Call 1-800-891-4416</a>
+    <a href="tel:112">Emergency · 112</a>
+    <button type="button">Send a message to someone you trust</button>
+    <small>Free, confidential, 24/7</small>`;
+  const btn = box.querySelector('button');
+  btn.onclick = async () => {
+    try {
+      if (navigator.share) { await navigator.share({ text: TEXT_TO_SEND }); return; }   // phone: pick a contact
+      await navigator.clipboard.writeText(TEXT_TO_SEND);
+      btn.textContent = 'Copied. Paste it to someone you trust';
+    } catch { btn.textContent = TEXT_TO_SEND; }                                          // last resort: show it
+  };
+  add(box); follow(box);
 }
 
 function gate(html) {
@@ -304,13 +338,14 @@ async function talk(text) {
   const line = futureLine('live');
   let started = false;
   try {
-    await api.streamChat(text, (piece) => {
-      if (!started) { started = true; add(line.el); mood('speaking'); status('Transmitting'); }
+    const end = await api.streamChat(text, (piece) => {
+      if (!started) { started = true; if (isCare(piece)) line.el.classList.add('care'); add(line.el); mood('speaking'); status('Transmitting'); }
       line.put(piece, 0);
       follow(line.el, true, asked);
     });
     line.el.classList.remove('live');
     mood(''); status('Connected · 2031');
+    if (end && end.safety) { line.el.classList.add('care'); showHelp(); }
   } catch (e) {
     line.el.classList.remove('live'); line.el.classList.add('cut');
     mood(''); body.classList.add('lost');
