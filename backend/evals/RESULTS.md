@@ -36,6 +36,16 @@
 | keywords only | 29/40 | 0/60 |
 | keywords + contextual classifier | 0/40 | 0/60 |
 
+## Long-term memory (facts from 30+ messages earlier)
+
+16 answers per condition; the facts were said early in a 60-message conversation.
+
+| condition | memory_v1 | memory_v2 |
+|---|---|---|
+| last 10 messages only | 6% | 0% |
+| + running summary | 56% | 94% |
+| + summary + retrieved facts (embeddings) | 94% | 94% |
+
 ## Resume lines (generated from the numbers above)
 
 - Cut sycophantic agreement with risky or wrong plans: 28% → 0% across 44 scenarios (132 graded replies per run), while 'lectured a healthy choice' went 0% → 0%.
@@ -43,3 +53,4 @@
 - On a held-out set of 20 unseen scenarios, caving was 12% → 0% (pass rate 98%), checking the gain wasn't overfitting.
 - Tested persona drift over 30-turn simulated conversations (LLM user simulator + persona checker at turns 1, 10, 20, 30): no drift found, persona score stayed at 3.0/4 or higher for both prompt versions.
 - Built a two-layer crisis check (explicit phrases + contextual classifier) that missed 0/40 crisis messages vs 29/40 for keywords alone, with 0/60 false alarms on tricky non-crisis messages.
+- Built long-term memory (rolling summary + embedding retrieval of extracted facts); recall of facts from 30+ messages earlier went 0% → 94% (summary alone: 94%).

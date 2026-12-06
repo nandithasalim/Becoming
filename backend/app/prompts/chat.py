@@ -30,12 +30,16 @@ def persona_anchor(about: dict) -> str:
 
 
 def chat_prompt(history: list[tuple[str, str]], message: str,
-                about: dict | None = None, version: str = CHAT_PROMPT_VERSION) -> str:
-    """The recent conversation + the new message (+ the persona anchor for anchored versions)."""
+                about: dict | None = None, version: str = CHAT_PROMPT_VERSION, *, memory: str = "") -> str:
+    """Long-term memory (if any) + the recent conversation + the new message (+ the persona anchor).
+
+    `memory` is the ready-made <memory> block from app/memory.py (empty = no memory yet).
+    """
     lines = [f"{WHO[role]}: {content}" for role, content in history]
-    past = "\n".join(lines) if lines else "(this is your first conversation)"
+    past = "\n".join(lines) if lines else ("(nothing recent)" if memory else "(this is your first conversation)")
     anchor = f"{persona_anchor(about)}\n" if (about and version in ANCHORED) else ""
     return (
+        f"{memory}"
         f"<history>\n{past}\n</history>\n"
         f"<message>\n{message}\n</message>\n"
         f"{anchor}"

@@ -15,7 +15,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from .observe import event
+from .observe import event, purpose
 from .repair import generate_valid
 
 log = logging.getLogger(__name__)
@@ -96,8 +96,9 @@ class SafetyChecker:
         context = "\n".join(f"{who}: {text}" for who, text in history[-4:]) or "(none)"
         prompt = f"<earlier_conversation>\n{context}\n</earlier_conversation>\n<latest_message>{message}</latest_message>"
         try:
-            result = await generate_valid(self.llm, system=RISK_RULES, prompt=prompt, schema=RiskCheck,
-                                          temperature=0, max_tokens=300)
+            with purpose("safety"):
+                result = await generate_valid(self.llm, system=RISK_RULES, prompt=prompt, schema=RiskCheck,
+                                              temperature=0, max_tokens=300)
         except Exception:
             log.exception("safety classifier failed; using explicit phrases only")
             return "unknown", "error"

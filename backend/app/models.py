@@ -90,3 +90,33 @@ class Message(SQLModel, table=True):
     role: str = Field(max_length=10)          # "user" or "future"
     content: str
     created_at: datetime = Field(default_factory=now, index=True)
+
+class MemoryFact(SQLModel, table=True):
+    """One lasting thing future-you remembers about the user ("sister Anu's wedding is on 14 Feb").
+
+    `embedding` is the fact as a vector (a list of numbers that captures its meaning), kept as JSON so it
+    works on SQLite and Postgres alike. A user has at most a few hundred facts, so we compare vectors in
+    Python; pgvector would only matter at tens of thousands per user.
+    """
+
+    __tablename__ = "memory_facts"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
+    text: str
+    embedding: list[float] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
+class ChatSummary(SQLModel, table=True):
+    """A running summary of the older chat (one per user): what fell out of the last-10-messages window."""
+
+    __tablename__ = "chat_summaries"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True, unique=True)
+    summary: str = ""
+    covered_until: datetime | None = None    # every message up to this time is already in the summary
+    memory_version: str = ""
+    updated_at: datetime = Field(default_factory=now)

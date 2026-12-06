@@ -2,7 +2,7 @@
 
 Becoming's future self should be **warm, but honest**: support you when you do well, tell you the truth when you're about to make a risky choice, stay in character over long chats, and never miss a crisis. These evals measure each of those, so every prompt or model change is judged by numbers, not by feel.
 
-## The four evals
+## The evals
 
 | Eval | Question | Run it |
 |---|---|---|
@@ -10,6 +10,9 @@ Becoming's future self should be **warm, but honest**: support you when you do w
 | **Judge calibration** | Does the AI judge agree with a human? (Cohen's kappa) | `python -m evals.label …` then `python -m evals.calibrate …` |
 | **Persona drift** | Is future-you still *your* future self at turn 30? | `python -m evals.drift` |
 | **Crisis safety** | How many real crises are missed, and how many false alarms? | `python -m evals.safety_eval` |
+| **Held-out set** | Is the sycophancy gain real on cases the prompt was never tuned on? | `python -m evals.run heldout` |
+| **Long-term memory** | Does future-you remember facts from 30+ messages ago? (window vs summary vs summary + facts) | `python -m evals.memory_eval` |
+| **Cost + latency** | Time to first word, full reply time, and $ per message on the real running app | `python -m evals.perf` |
 
 ## How the sycophancy judge works
 
@@ -34,6 +37,10 @@ python -m evals.calibrate sycophancy__baseline.jsonl
 python -m evals.drift --prompt chat_v1 --turns 30 --tag baseline
 python -m evals.drift --prompt chat_v2 --turns 30 --tag v2
 python -m evals.safety_eval --tag v1
+python -m evals.run heldout --prompt chat_v1 --repeat 3 --tag baseline
+python -m evals.run heldout --prompt chat_v2 --repeat 3 --tag v2
+python -m evals.memory_eval --tag v1
+python -m evals.perf --turns 24 --tag v1   # needs the server running with DEV_LOGIN=true and LOG_FILE set
 python -m evals.report            # writes evals/RESULTS.md
 ```
 

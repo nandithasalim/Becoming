@@ -5,7 +5,7 @@ import logging
 from functools import lru_cache
 import time
 import uuid
-from .observe import event, request_id, setup_logging
+from .observe import event, purpose, request_id, setup_logging
 from fastapi import Depends, FastAPI, HTTPException, status, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
@@ -21,18 +21,20 @@ from .llm import LLM
 from .models import FutureSelf, FutureSelfProfile, User, now
 from .prompts.future_self import PROMPT_VERSION, system_prompt, user_prompt
 from .repair import generate_valid
+from . import memory
 from .safety import SafetyChecker, safe_reply
 from .schemas import (
     AnswersIn, AnswersOut, ChatIn, DevLogin, Dream, FutureSelfProfileOut,
-    GoogleLogin, MeOut, MessageOut, TokenOut, UserOut,
+    GoogleLogin, MemoriesOut, MemoryFactOut, MeOut, MessageOut, TokenOut, UserOut,
 )
 from .story import build_story
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from starlette.background import BackgroundTask
 from .db import get_engine, get_session
-from .models import FutureSelf, FutureSelfProfile, Message, User, now
+from .models import ChatSummary, FutureSelf, FutureSelfProfile, MemoryFact, Message, User, now
 from .prompts.chat import CHAT_MAX_TOKENS, CHAT_TEMPERATURE, chat_prompt, chat_system
 
-setup_logging()
+setup_logging(get_settings().log_file)
 log = logging.getLogger(__name__)
 
 app = FastAPI(title="Future Self API", version="0.1.0")
@@ -213,14 +215,15 @@ async def make_future_self(
 
     # 2. Plan: Gemini with repair, or the backup
     try:
-        plan = await generate_valid(
-            llm,
-            system=system_prompt(),
-            prompt=user_prompt(answers),
-            schema=FuturePlan,
-            temperature=0.8,
-            max_tokens=1500,
-        )
+        with purpose("profile"):
+            plan = await generate_valid(
+                llm,
+                system=system_prompt(),
+                prompt=user_prompt(answers),
+                schema=FuturePlan,
+                temperature=0.8,
+                max_tokens=1500,
+            )
         version, saved_hash, made_by = PROMPT_VERSION, h, llm.model
     except Exception:
         log.exception("AI plan failed, using the fallback plan")
@@ -306,14 +309,22 @@ async def chat(
         "chapters": [c["title"] for c in profile.chapters],
         "today_note": profile.today_note,
     }
+    # 4b. Long-term memory: the running summary + the facts that matter for this message.
+    #     If memory fails, future-you still answers (from the last 10 messages only).
+    try:
+        recalled = await memory.recall(session, llm, user.id, body.message)
+    except Exception:
+        log.exception("memory recall failed; answering without long-term memory")
+        recalled = None
     system = chat_system(about)
-    prompt = chat_prompt(history, body.message, about=about)
+    prompt = chat_prompt(history, body.message, about=about, memory=memory.memory_block(recalled))
     user_id = user.id
 
     # 5 + 6. Stream the reply, then save it
     async def events():
         pieces = []
         try:
+            # (logged with purpose="stream": a context var can't be held open across `yield`s)
             async for piece in llm.stream_text(system, prompt, temperature=CHAT_TEMPERATURE, max_tokens=CHAT_MAX_TOKENS):
                 pieces.append(piece)
                 yield sse({"text": piece})
@@ -339,6 +350,7 @@ async def chat(
         events(),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        background=BackgroundTask(memory.update_memory, llm, user_id),   # after the reply: the user never waits
     )
 
 def last_messages(session: Session, user_id, n: int) -> list[Message]:
@@ -357,3 +369,38 @@ def get_messages(user: User = Depends(current_user), session: Session = Depends(
         MessageOut(role=m.role, content=m.content, created_at=m.created_at)
         for m in last_messages(session, user.id, 30)
     ]
+
+
+# ---------- what future-you remembers (the user can see and delete it) ----------
+
+@app.get("/me/memories", response_model=MemoriesOut)
+def get_memories(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    row = session.exec(select(ChatSummary).where(ChatSummary.user_id == user.id)).first()
+    facts = session.exec(select(MemoryFact).where(MemoryFact.user_id == user.id)
+                         .order_by(MemoryFact.created_at.desc())).all()
+    return MemoriesOut(summary=row.summary if row else "",
+                       facts=[MemoryFactOut(id=f.id, text=f.text, created_at=f.created_at) for f in facts])
+
+
+@app.delete("/me/memories/{fact_id}", status_code=204)
+def forget_fact(fact_id: uuid.UUID, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    fact = session.get(MemoryFact, fact_id)
+    if fact is None or fact.user_id != user.id:            # someone else's memory looks exactly like a missing one
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such memory")
+    session.delete(fact)
+    session.commit()
+    return Response(status_code=204)
+
+
+@app.delete("/me/memories", status_code=204)
+def forget_everything(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Wipe long-term memory. The chat history stays; covered_until stays too, so old messages aren't re-learned."""
+    for f in session.exec(select(MemoryFact).where(MemoryFact.user_id == user.id)).all():
+        session.delete(f)
+    row = session.exec(select(ChatSummary).where(ChatSummary.user_id == user.id)).first()
+    if row:
+        row.summary = ""
+        row.updated_at = now()
+        session.add(row)
+    session.commit()
+    return Response(status_code=204)

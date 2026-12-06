@@ -26,6 +26,12 @@ class Settings(BaseSettings):
     # Gemini price in US dollars per 1 million tokens (fill in .env from Google's pricing page)
     llm_price_in_per_m: float = 0.0
     llm_price_out_per_m: float = 0.0
+    # Embeddings (long-term memory): model, vector size, and price per 1M input tokens
+    embed_model: str = "gemini-embedding-001"
+    embed_dims: int = 768
+    llm_price_embed_per_m: float = 0.0
+    # Also write the JSON log lines to this file (for evals/perf.py). Empty = terminal only.
+    log_file: str = ""
     # Comma-separated list of front-end origins allowed to call the API.
     cors_origins: str = "http://localhost:8000,http://127.0.0.1:8000"
 

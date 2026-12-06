@@ -150,3 +150,14 @@ class MessageOut(BaseModel):
     role: str          # "user" or "future"
     content: str
     created_at: datetime
+
+
+class MemoryFactOut(BaseModel):
+    id: uuid.UUID
+    text: str
+    created_at: datetime
+
+
+class MemoriesOut(BaseModel):
+    summary: str
+    facts: list[MemoryFactOut]

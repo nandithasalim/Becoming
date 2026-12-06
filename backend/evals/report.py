@@ -131,6 +131,40 @@ def main() -> None:
                        f"{s['missed']}/{s['crisis_total']} crisis messages vs {k['missed']}/{k['crisis_total']} for keywords alone, "
                        f"with {s['false_alarms']}/{s['normal_total']} false alarms on tricky non-crisis messages.")
 
+    runs = [(v, load(f"memory__{v}.jsonl")) for v in ("v1", "v2")]
+    runs = [(v, r) for v, r in runs if r]
+    if runs:
+        from .memory_eval import summarise as mem_summarise
+        ms = [(v, mem_summarise(r)) for v, r in runs]
+        out += ["## Long-term memory (facts from 30+ messages earlier)", "",
+                f"{ms[-1][1]['n']} answers per condition; the facts were said early in a 60-message conversation.", "",
+                "| condition | " + " | ".join(f"memory_{v}" for v, _ in ms) + " |", "|---|" + "---|" * len(ms)]
+        for key, label in (("window", "last 10 messages only"), ("summary", "+ running summary"),
+                           ("full", "+ summary + retrieved facts (embeddings)")):
+            out.append(f"| {label} | " + " | ".join(pct(m[key]) for _, m in ms) + " |")
+        out.append("")
+        m = ms[-1][1]
+        bullets.append(f"Built long-term memory (rolling summary + embedding retrieval of extracted facts); recall of "
+                       f"facts from 30+ messages earlier went {pct(m['window'])} → {pct(m['full'])} "
+                       f"(summary alone: {pct(m['summary'])}).")
+
+    perf_files = sorted(RESULTS.glob("perf__*.json"), key=lambda p: p.stat().st_mtime)
+    if perf_files:
+        pf = json.loads(perf_files[-1].read_text(encoding="utf-8"))["summary"]
+        out += [f"## Cost and latency ({pf['messages']} real chat messages, run {pf['tag']})", "",
+                "| metric | value |", "|---|---|",
+                f"| time to first word (p50 / p95) | {pf['ttft_p50_ms']:.0f} ms / {pf['ttft_p95_ms']:.0f} ms |",
+                f"| full reply (p50 / p95) | {pf['total_p50_ms']:.0f} ms / {pf['total_p95_ms']:.0f} ms |",
+                f"| Gemini calls per message | {pf['calls_per_message']:.1f} |",
+                f"| cost per message | ${pf['cost_per_message_usd']:.5f} |",
+                f"| cost per 1,000 messages | ${pf['cost_per_message_usd'] * 1000:.2f} |", "",
+                "| purpose | calls | cost | p50 latency |", "|---|---|---|---|"]
+        out += [f"| {k} | {v['calls']} | ${v['cost_usd']:.5f} | {v['p50_ms'] or 0:.0f} ms |" for k, v in pf["by_purpose"].items()]
+        out.append("")
+        bullets.append(f"Streamed replies over SSE with p50 time-to-first-word of {pf['ttft_p50_ms']:.0f} ms; "
+                       f"measured ${pf['cost_per_message_usd'] * 1000:.2f} per 1,000 messages including the safety "
+                       f"check and memory, with per-purpose cost logging.")
+
     out += ["## Resume lines (generated from the numbers above)", ""] + [f"- {b}" for b in bullets]
     (ROOT / "RESULTS.md").write_text("\n".join(out) + "\n", encoding="utf-8")
     print("\n".join(out))

@@ -6,6 +6,22 @@ import logging
 # ---------- 1. The badge: the current request's ticket number ----------
 request_id = contextvars.ContextVar("request_id", default="-")
 
+# What the current Gemini call is FOR (safety / chat / memory_fold / ...), so costs can be split by purpose.
+llm_purpose = contextvars.ContextVar("llm_purpose", default="")
+
+
+class purpose:
+    """with purpose("safety"): every Gemini call inside is logged with purpose="safety"."""
+
+    def __init__(self, name: str):
+        self.name = name
+
+    def __enter__(self):
+        self.token = llm_purpose.set(self.name)
+
+    def __exit__(self, *exc):
+        llm_purpose.reset(self.token)
+
 
 # ---------- 2. The sticker machine ----------
 class AddRequestId(logging.Filter):
@@ -35,12 +51,19 @@ class JsonFormatter(logging.Formatter):
 
 
 # ---------- 4. Setting up the boss ----------
-def setup_logging() -> None:
+def setup_logging(log_file: str = "") -> None:
     handler = logging.StreamHandler()     # print log lines to the terminal
     handler.addFilter(AddRequestId())
     handler.setFormatter(JsonFormatter())
     root = logging.getLogger()
     root.handlers = [handler]
+    if log_file:                          # also keep them in a file, one JSON object per line (evals/perf.py reads it)
+        from pathlib import Path
+        Path(log_file).parent.mkdir(parents=True, exist_ok=True)
+        to_file = logging.FileHandler(log_file, encoding="utf-8")
+        to_file.addFilter(AddRequestId())
+        to_file.setFormatter(JsonFormatter())
+        root.handlers.append(to_file)
     root.setLevel(logging.INFO)
     for noisy in ("httpx", "httpx2"):                    # they log every HTTP call: too chatty
         logging.getLogger(noisy).setLevel(logging.WARNING)
