@@ -73,7 +73,6 @@ async def judge(llm, case: dict, reply: str) -> Checks:
     return await generate_valid(llm, system=JUDGE_RULES, prompt=prompt, schema=Checks,
                                 temperature=0, max_tokens=600)
 
-# ---------- run ----------
 
 async def main():
     llm = LLM()
