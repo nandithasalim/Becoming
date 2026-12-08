@@ -9,7 +9,7 @@ window.FS_CONFIG = LOCAL
       devLogin: true,              // needs DEV_LOGIN=true in backend/.env
     }
   : {
-      apiBase: 'https://YOUR-API.onrender.com',              // ← your Render URL (step 3 of DEPLOY.md)
-      googleClientId: 'YOUR-CLIENT-ID.apps.googleusercontent.com', // ← same as GOOGLE_CLIENT_ID on Render
+      apiBase: 'https://becoming-api.onrender.com',
+      googleClientId: 757802082133-45hnq800gq2vig1nhlgnh3fib4jvskjs.apps.googleusercontent.com
       devLogin: false,             // never true on the live site
     };
