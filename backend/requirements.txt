@@ -9,3 +9,4 @@ requests
 psycopg[binary]
 google-genai
 alembic
+httpx
