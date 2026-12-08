@@ -59,7 +59,7 @@ How the judge is kept honest: it answers small **factual checks** (did it agree?
 
 ## Tech
 
-FastAPI · SQLModel + Alembic · PostgreSQL (Supabase) / SQLite locally · Google Gemini (`google-genai`) · Gemini embeddings · Pydantic v2 · JWT + Google sign-in · SSE streaming · pytest (86 tests) · vanilla JS + three.js front end
+FastAPI · SQLModel + Alembic · PostgreSQL (Supabase) / SQLite locally · Google Gemini (`google-genai`) · Gemini embeddings · Pydantic v2 · JWT + Google sign-in · SSE streaming · pytest (97 tests) · vanilla JS + three.js front end
 
 ## Project layout
 
@@ -75,11 +75,13 @@ backend/
     prompts/         versioned prompts (chat_v1, chat_v2, future_self_v2)
   evals/             the eval suites, scenarios, judges, results and report
   migrations/        Alembic migrations
-  tests/             86 tests (API, safety, memory, evals)
+  tests/             97 tests (API, safety, memory, launch, evals)
 web/
   index.html, app.js onboarding questions, sign-in, home
   reveal.html        the 3D reveal (three.js)
   talk.html          the chat with your future self (streaming, crisis help buttons)
+  you.html           what future-you remembers (forget any of it), feedback, delete account
+  privacy.html       the privacy note
 ```
 
 ## Run it locally
@@ -93,7 +95,7 @@ pip install -r requirements-dev.txt
 cp .env.example .env            # add GEMINI_API_KEY; DEV_LOGIN=true lets you sign in with just an email
 alembic upgrade head
 uvicorn app.main:app --reload --port 8001
-pytest                          # 86 tests, no network needed (Gemini is faked)
+pytest                          # 97 tests, no network needed (Gemini is faked)
 ```
 
 Web:
@@ -103,6 +105,12 @@ cd web
 # in config.js set: apiBase: 'http://localhost:8001', devLogin: true
 python3 -m http.server 8000     # open http://localhost:8000
 ```
+
+## Going live
+
+Render (API) + Vercel (website) + Supabase (database) + Google sign-in: step by step in [`DEPLOY.md`](DEPLOY.md).
+Before real users: per-user rate limits (a crisis message is never blocked), a privacy note, an 18+ / not-therapy notice,
+feedback, and one-tap account deletion that removes everything.
 
 ## API
 
@@ -121,6 +129,9 @@ python3 -m http.server 8000     # open http://localhost:8000
 | GET | /me/memories | what future-you remembers (summary + facts) |
 | DELETE | /me/memories/{id} | forget one fact |
 | DELETE | /me/memories | forget everything |
+| POST | /me/feedback | send feedback from the app |
+| DELETE | /me | delete the account and everything stored about the user |
+| GET | /admin/stats | usage numbers: users, messages, active users, came back after 1 / 7 days (admins only) |
 
 Interactive docs at http://localhost:8001/docs.
 

@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05040C">
+<title>Becoming · Privacy note</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#F4F0FF;--soft:rgba(244,240,255,.68);--faint:rgba(244,240,255,.36);--line:rgba(244,240,255,.14)}
+  body{margin:0;font-family:Inter,system-ui,sans-serif;color:var(--ink);background:#05040C;-webkit-font-smoothing:antialiased}
+  .page{max-width:680px;margin:0 auto;padding:28px 22px 70px}
+  a{color:inherit;text-underline-offset:3px}
+  .back{display:inline-block;color:var(--soft);font-size:14px;text-decoration:none;padding:8px 0}
+  h1{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(36px,7vw,50px);line-height:1.05;margin:18px 0 6px}
+  .date{color:var(--faint);font-size:13px;margin:0 0 30px}
+  h2{font-size:17px;margin:34px 0 10px}
+  p,li{color:var(--soft);font-size:15.5px;line-height:1.7}
+  ul{padding-left:20px}
+  li{margin:4px 0}
+  b{color:var(--ink);font-weight:600}
+  .box{border:1px solid rgba(255,196,138,.4);background:rgba(255,196,138,.06);border-radius:18px;padding:16px 18px;margin:22px 0}
+  .box p{margin:0;color:var(--ink)}
+  table{border-collapse:collapse;width:100%;margin:8px 0}
+  td{border-top:1px solid var(--line);padding:10px 8px 10px 0;vertical-align:top;font-size:15px;line-height:1.55;color:var(--soft)}
+  td:first-child{color:var(--ink);font-weight:500;width:34%}
+</style>
+</head>
+<body>
+<div class="page">
+  <a class="back" href="./index.html">← Becoming</a>
+  <h1>Privacy note</h1>
+  <p class="date">Last updated 8 December 2026</p>
+
+  <p>Becoming lets you talk with an AI version of the person you want to become. Because those conversations are personal,
+    here is plainly what we keep, who helps us run it, and how you stay in control.</p>
+
+  <div class="box"><p><b>Becoming is not therapy, medical or financial advice, and it is for adults (18+).</b>
+    If you are in crisis or thinking about hurting yourself, please call <b>Tele-MANAS: 14416</b> or
+    <b>1-800-891-4416</b> (free, 24/7, India), or <b>112</b> in an emergency.</p></div>
+
+  <h2>What we store</h2>
+  <table>
+    <tr><td>Your account</td><td>Your name and email from Google sign-in.</td></tr>
+    <tr><td>Your answers</td><td>What you tell us during onboarding (who you are now, who you want to become).</td></tr>
+    <tr><td>Your future self</td><td>The plan written for you: values, daily habits, chapters, notes.</td></tr>
+    <tr><td>Your conversations</td><td>The messages you send and the replies, so your future self can continue where you left off.</td></tr>
+    <tr><td>Memory</td><td>A short summary of older conversations and a few lasting facts you shared (names, dates, plans), so your future self remembers them. You can see and remove these on the <a href="./you.html">"What I remember"</a> page.</td></tr>
+    <tr><td>Feedback</td><td>Anything you send through the feedback box.</td></tr>
+  </table>
+  <p>We do <b>not</b> sell your data, show ads, or use tracking or advertising scripts. Our server logs record technical details
+    (timings, errors, how many AI tokens a request used) and are built to leave out the text of your messages.</p>
+
+  <h2>Who helps us run Becoming</h2>
+  <ul>
+    <li><b>Google Gemini API</b>: writes your future self's replies and plan, checks messages for signs of crisis, and creates the
+      memory summary. Your messages are sent to Google to do this. We use the paid API tier, under which Google's terms say
+      prompts and responses are not used to improve Google's products.</li>
+    <li><b>Google sign-in</b>: to log you in.</li>
+    <li><b>Supabase</b>: hosts our database.</li>
+    <li><b>Render</b> and <b>Vercel</b>: host the app's server and website.</li>
+  </ul>
+
+  <h2>Safety</h2>
+  <p>Every message is checked for signs that someone may be in danger. If it looks like a crisis, the AI does not reply.
+    Instead you see a fixed message with helpline numbers. We only record <em>that</em> this happened, never what you wrote,
+    and those messages are never added to memory.</p>
+
+  <h2>How long we keep it, and deleting it</h2>
+  <p>We keep your data until you delete it. On the <a href="./you.html">"What I remember"</a> page you can:</p>
+  <ul>
+    <li>remove any single thing your future self remembers, or clear all memory;</li>
+    <li><b>delete your account</b>, which permanently removes your answers, your future self, every conversation,
+      all memory and your feedback.</li>
+  </ul>
+
+  <h2>Questions</h2>
+  <p>Write to us at <b>[contact email]</b> and we'll get back to you.</p>
+</div>
+</body>
+</html>

@@ -161,3 +161,23 @@ class MemoryFactOut(BaseModel):
 class MemoriesOut(BaseModel):
     summary: str
     facts: list[MemoryFactOut]
+
+
+class FeedbackIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    page: str = Field(default="", max_length=40)
+
+
+class StatsOut(BaseModel):
+    users: int
+    onboarded: int
+    chatted: int
+    active_1d: int
+    active_7d: int
+    messages: int
+    messages_7d: int
+    avg_messages_per_chatting_user: float
+    came_back_after_1d: float | None       # share of users (first message > 1 day ago) who wrote again 1+ day later
+    came_back_after_7d: float | None
+    crisis_replies: int
+    feedback: int

@@ -1,0 +1,42 @@
+# Render blueprint: the Becoming API. In Render: New → Blueprint → pick this repo.
+# Secrets (sync: false) are asked for once in Render's dashboard; they never live in git.
+services:
+  - type: web
+    name: becoming-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    # Every deploy first brings the database tables up to date, then starts the server.
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.1"
+      - key: DATABASE_URL          # Supabase → Connect → Session pooler URI, starting postgresql+psycopg://
+        sync: false
+      - key: JWT_SECRET            # python -c "import secrets; print(secrets.token_urlsafe(48))"
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: CORS_ORIGINS          # your Vercel URL, e.g. https://becoming.vercel.app
+        sync: false
+      - key: ADMIN_EMAILS          # your own email, to see /admin/stats
+        sync: false
+      - key: DEV_LOGIN
+        value: "false"
+      - key: LLM_MODEL
+        value: gemini-flash-lite-latest
+      - key: LLM_PRICE_IN_PER_M
+        value: "0.30"
+      - key: LLM_PRICE_OUT_PER_M
+        value: "2.50"
+      - key: LLM_PRICE_EMBED_PER_M
+        value: "0.15"
+      - key: CHAT_LIMIT_PER_HOUR
+        value: "40"
+      - key: CHAT_LIMIT_PER_DAY
+        value: "200"

@@ -15,8 +15,15 @@ async function call(path, { method = 'GET', body } = {}) {
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(CFG.apiBase.replace(/\/$/, '') + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
   if (res.status === 401) { store.clear(); throw Object.assign(new Error('signed out'), { status: 401 }); }
-  if (!res.ok) throw Object.assign(new Error(await res.text()), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(await errorText(res)), { status: res.status });
+  if (res.status === 204) return null;                       // "done, nothing to return" (e.g. deletes)
   return res.json();
+}
+
+/** FastAPI errors look like {"detail": "..."}: show just the sentence. */
+async function errorText(res) {
+  const text = await res.text();
+  try { const d = JSON.parse(text).detail; return typeof d === 'string' ? d : text; } catch { return text; }
 }
 
 export const isSignedIn = () => !!store.get();
@@ -60,7 +67,7 @@ export async function streamChat(message, onText) {
   if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(CFG.apiBase.replace(/\/$/, '') + '/me/chat', { method: 'POST', headers, body: JSON.stringify({ message }) });
   if (res.status === 401) { store.clear(); throw Object.assign(new Error('signed out'), { status: 401 }); }
-  if (!res.ok) throw Object.assign(new Error(await res.text()), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(await errorText(res)), { status: res.status });
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -81,6 +88,19 @@ export async function streamChat(message, onText) {
     }
   }
   throw Object.assign(new Error('The signal dropped before the reply finished.'), { stream: true });
+}
+
+/** What future-you remembers: { summary, facts: [{ id, text, created_at }] }. */
+export const getMemories = () => call('/me/memories');
+export const forgetFact = (id) => call(`/me/memories/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const forgetAll = () => call('/me/memories', { method: 'DELETE' });
+
+export const sendFeedback = (text, page = '') => call('/me/feedback', { method: 'POST', body: { text, page } });
+
+/** Deletes the account and everything stored about it, then signs out. Cannot be undone. */
+export async function deleteAccount() {
+  await call('/me', { method: 'DELETE' });
+  store.clear();
 }
 
 async function finishLogin(path, body) {

@@ -120,3 +120,15 @@ class ChatSummary(SQLModel, table=True):
     covered_until: datetime | None = None    # every message up to this time is already in the summary
     memory_version: str = ""
     updated_at: datetime = Field(default_factory=now)
+
+
+class Feedback(SQLModel, table=True):
+    """What users tell us from the app's feedback box."""
+
+    __tablename__ = "feedback"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
+    text: str
+    page: str = ""
+    created_at: datetime = Field(default_factory=now)

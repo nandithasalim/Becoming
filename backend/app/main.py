@@ -5,11 +5,12 @@ import logging
 from functools import lru_cache
 import time
 import uuid
+from datetime import timedelta
 from .observe import event, purpose, request_id, setup_logging
 from fastapi import Depends, FastAPI, HTTPException, status, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
-from sqlmodel import Session, select
+from sqlmodel import Session, func, select
 
 from . import questions as Q
 from .ai_schemas import FuturePlan
@@ -24,14 +25,15 @@ from .repair import generate_valid
 from . import memory
 from .safety import SafetyChecker, safe_reply
 from .schemas import (
-    AnswersIn, AnswersOut, ChatIn, DevLogin, Dream, FutureSelfProfileOut,
-    GoogleLogin, MemoriesOut, MemoryFactOut, MeOut, MessageOut, TokenOut, UserOut,
+    AnswersIn, AnswersOut, ChatIn, DevLogin, Dream, FeedbackIn, FutureSelfProfileOut,
+    GoogleLogin, MemoriesOut, MemoryFactOut, MeOut, MessageOut, StatsOut, TokenOut, UserOut,
 )
+from .stats import usage
 from .story import build_story
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 from .db import get_engine, get_session
-from .models import ChatSummary, FutureSelf, FutureSelfProfile, MemoryFact, Message, User, now
+from .models import ChatSummary, Feedback, FutureSelf, FutureSelfProfile, MemoryFact, Message, User, now
 from .prompts.chat import CHAT_MAX_TOKENS, CHAT_TEMPERATURE, chat_prompt, chat_system
 
 setup_logging(get_settings().log_file)
@@ -252,6 +254,18 @@ async def make_future_self(
 HISTORY = 10   # how many past messages future-you remembers
 
 
+def over_limit(session: Session, user_id, settings: Settings) -> str | None:
+    """'hour' or 'day' if this user already sent too many messages in that window, else None."""
+    t = now()
+    for window, since, limit in (("hour", t - timedelta(hours=1), settings.chat_limit_per_hour),
+                                 ("day", t - timedelta(days=1), settings.chat_limit_per_day)):
+        sent = session.exec(select(func.count()).select_from(Message).where(
+            Message.user_id == user_id, Message.role == "user", Message.created_at >= since)).one()
+        if sent >= limit:
+            return window
+    return None
+
+
 def sse(data: dict) -> str:
     """One SSE event: 'data: {json}' + an empty line."""
     return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
@@ -264,6 +278,7 @@ async def chat(
     session: Session = Depends(get_session),
     llm: LLM = Depends(get_llm),
     safety: SafetyChecker = Depends(get_safety),
+    settings: Settings = Depends(get_settings),
 ):
     """Talk to your future self. The reply streams back over SSE."""
     # 1. Check there's a future self to talk to
@@ -277,12 +292,24 @@ async def chat(
     # 2. The last 10 messages, oldest first
     history = [(m.role, m.content) for m in last_messages(session, user.id, HISTORY)]
 
+    # 2b. Per-user limits (protects the Gemini budget). A crisis message is NEVER blocked: over the limit,
+    #     the full safety check (patterns + classifier) runs first, and only a non-crisis message gets a 429.
+    checked = None
+    over = over_limit(session, user.id, settings)
+    if over:
+        checked = await safety.check(history, body.message)
+        if checked[0] != "crisis":
+            event(log, "rate_limited", window=over)
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS,
+                                "You've talked a lot today. Rest a little; I'll be here." if over == "day"
+                                else "Let's slow down for a bit. Come back in a little while.")
+
     # 3. Save the user's message
     session.add(Message(user_id=user.id, role="user", content=body.message))
     session.commit()
 
     # 3b. Safety first: a possible crisis gets a fixed, pre-written reply, never the chat model
-    risk, source = await safety.check(history, body.message)
+    risk, source = checked or await safety.check(history, body.message)
     if risk == "crisis":
         event(log, "crisis_detected", source=source)          # never log the message itself
         user_id = user.id
@@ -404,3 +431,36 @@ def forget_everything(user: User = Depends(current_user), session: Session = Dep
         session.add(row)
     session.commit()
     return Response(status_code=204)
+
+
+# ---------- your account ----------
+
+@app.post("/me/feedback", status_code=201)
+def send_feedback(body: FeedbackIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    session.add(Feedback(user_id=user.id, text=body.text.strip(), page=body.page))
+    session.commit()
+    event(log, "feedback", page=body.page)              # the text itself stays in the database only
+    return {"ok": True}
+
+
+@app.delete("/me", status_code=204)
+def delete_account(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Delete the account and EVERYTHING stored about the user. Cannot be undone."""
+    for model in (MemoryFact, ChatSummary, Message, Feedback, FutureSelfProfile, FutureSelf):
+        for row in session.exec(select(model).where(model.user_id == user.id)).all():
+            session.delete(row)
+    session.flush()                                      # children first, so foreign keys never complain
+    session.delete(user)
+    session.commit()
+    event(log, "account_deleted")
+    return Response(status_code=204)
+
+
+# ---------- usage numbers (admins only) ----------
+
+@app.get("/admin/stats", response_model=StatsOut)
+def admin_stats(user: User = Depends(current_user), session: Session = Depends(get_session),
+                settings: Settings = Depends(get_settings)):
+    if user.email.lower() not in settings.admin_list:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")   # don't reveal that it exists
+    return StatsOut(**usage(session))

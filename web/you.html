@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05040C">
+<title>Becoming · What future-you remembers</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{--ink:#F4F0FF;--soft:rgba(244,240,255,.62);--faint:rgba(244,240,255,.34);--line:rgba(244,240,255,.14);
+    --card:rgba(255,255,255,.045);--amber:#FFC48A;--rose:#FF8FB8;--danger:#ff8a8a}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;font-family:Inter,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;
+    background:radial-gradient(60vmax 50vmax at 15% 0%,rgba(110,72,255,.28),transparent 70%),
+               radial-gradient(50vmax 40vmax at 100% 40%,rgba(255,110,170,.16),transparent 70%),#05040C}
+  button,textarea,input{font:inherit;color:inherit}
+  a{color:inherit}
+  .page{max-width:620px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 20px 60px}
+  header{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+  .icon{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--soft);text-decoration:none}
+  .icon:hover{color:var(--ink);background:rgba(255,255,255,.06)}
+  h1{font-family:'Instrument Serif',Georgia,serif;font-weight:400;font-size:clamp(34px,7vw,46px);line-height:1.05;margin:18px 0 8px}
+  .lede{color:var(--soft);font-size:16px;line-height:1.6;margin:0 0 28px}
+  section{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px 20px;margin-bottom:16px}
+  h2{font-size:12px;letter-spacing:.24em;text-transform:uppercase;color:var(--faint);font-weight:500;margin:0 0 14px}
+  .summary{font-family:'Instrument Serif',Georgia,serif;font-size:21px;line-height:1.45;margin:0 0 6px}
+  .empty{color:var(--soft);font-size:15px;line-height:1.6;margin:0}
+  ul.facts{list-style:none;margin:0;padding:0}
+  .facts li{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-top:1px solid var(--line);font-size:15.5px;line-height:1.5}
+  .facts li:first-child{border-top:0;padding-top:2px}
+  .facts span{flex:1}
+  .x{flex-shrink:0;min-width:44px;min-height:36px;margin:-6px -8px 0 0;border:0;background:none;color:var(--faint);cursor:pointer;border-radius:10px;font-size:13px}
+  .x:hover{color:var(--ink);background:rgba(255,255,255,.07)}
+  .btn{min-height:46px;padding:0 20px;border-radius:999px;border:1px solid rgba(244,240,255,.28);background:rgba(255,255,255,.06);cursor:pointer;font-size:15px}
+  .btn:hover{background:rgba(255,255,255,.12)}
+  .btn.primary{background:var(--ink);color:#120d22;border-color:transparent;font-weight:600}
+  .btn.primary:hover{background:#fff}
+  .btn.danger{border-color:rgba(255,138,138,.5);color:var(--danger);background:none}
+  .btn.danger:hover{background:rgba(255,138,138,.1)}
+  .btn:disabled{opacity:.45;cursor:default}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+  textarea{width:100%;min-height:110px;resize:vertical;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:rgba(0,0,0,.25);font-size:15.5px;line-height:1.5}
+  textarea:focus,input:focus{outline:2px solid rgba(255,196,138,.6);outline-offset:1px}
+  input[type=text]{min-height:46px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:rgba(0,0,0,.25);font-size:15px;width:160px}
+  .msg{font-size:14px;color:var(--amber);margin:12px 0 0;min-height:1em}
+  .msg.bad{color:var(--danger)}
+  .small{color:var(--soft);font-size:14px;line-height:1.6;margin:0}
+  .links{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin-top:26px;font-size:14px;color:var(--soft)}
+  .links a,.links button{background:none;border:0;cursor:pointer;color:var(--soft);text-decoration:underline;text-underline-offset:3px;padding:8px 2px}
+  .gate{text-align:center;color:var(--soft);font-size:16px;line-height:1.7;margin-top:18vh}
+  .gate a{display:inline-block;margin-top:14px;padding:12px 24px;border-radius:999px;border:1px solid rgba(244,240,255,.35);text-decoration:none;color:var(--ink)}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <a class="icon" href="./talk.html" aria-label="Back to the conversation">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+    </a>
+  </header>
+
+  <div id="gate" class="gate" hidden></div>
+
+  <main id="main" hidden>
+    <h1>What I remember about you</h1>
+    <p class="lede">The things you've told me that I keep for later chats. They're yours: remove anything, any time.</p>
+
+    <section aria-labelledby="h-story">
+      <h2 id="h-story">Your story so far</h2>
+      <p class="summary" id="summary"></p>
+      <p class="empty" id="summary-empty" hidden>Nothing yet. After a few conversations, I'll start keeping a short note of what matters to you.</p>
+    </section>
+
+    <section aria-labelledby="h-facts">
+      <h2 id="h-facts">Things I hold on to</h2>
+      <ul class="facts" id="facts"></ul>
+      <p class="empty" id="facts-empty" hidden>Nothing yet. Names, dates and plans you share will show up here.</p>
+      <div class="row" id="forget-row" hidden>
+        <button class="btn" id="forget-all" type="button">Forget everything</button>
+      </div>
+      <p class="msg" id="mem-msg" role="status"></p>
+    </section>
+
+    <section aria-labelledby="h-fb">
+      <h2 id="h-fb">Tell us something</h2>
+      <p class="small" style="margin-bottom:12px">What felt right, what felt off, what you wish your future self did. A real person reads every note.</p>
+      <label for="fb" style="position:absolute;left:-9999px">Your feedback</label>
+      <textarea id="fb" maxlength="2000" placeholder="It would be better if…"></textarea>
+      <div class="row"><button class="btn primary" id="fb-send" type="button" disabled>Send</button></div>
+      <p class="msg" id="fb-msg" role="status"></p>
+    </section>
+
+    <section aria-labelledby="h-del">
+      <h2 id="h-del">Delete my account</h2>
+      <p class="small">This permanently deletes your answers, your future self, every conversation, everything remembered and your feedback. It can't be undone.</p>
+      <div class="row">
+        <label for="confirm" class="small">Type <b>DELETE</b> to confirm</label>
+        <input id="confirm" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button class="btn danger" id="del" type="button" disabled>Delete everything</button>
+      </div>
+      <p class="msg bad" id="del-msg" role="alert"></p>
+    </section>
+
+    <div class="links">
+      <a href="./privacy.html">Privacy note</a>
+      <button id="signout" type="button">Sign out</button>
+    </div>
+  </main>
+</div>
+
+<script src="./config.js"></script>
+<script type="module">
+import * as api from './api.js';
+
+const $ = (id) => document.getElementById(id);
+const gate = (html) => { $('main').hidden = true; $('gate').innerHTML = html; $('gate').hidden = false; };
+
+function showMemories({ summary, facts }) {
+  $('summary').textContent = summary || '';
+  $('summary').hidden = !summary;
+  $('summary-empty').hidden = !!summary;
+
+  const list = $('facts');
+  list.innerHTML = '';
+  for (const f of facts) {
+    const li = document.createElement('li');
+    const text = document.createElement('span'); text.textContent = f.text;
+    const x = document.createElement('button');
+    x.className = 'x'; x.type = 'button'; x.textContent = 'Forget';
+    x.setAttribute('aria-label', `Forget: ${f.text}`);
+    x.onclick = async () => {
+      x.disabled = true;
+      try { await api.forgetFact(f.id); li.remove(); say('mem-msg', 'Forgotten.'); refreshEmpty(); }
+      catch (e) { x.disabled = false; say('mem-msg', "Couldn't remove that. Try again.", true); }
+    };
+    li.append(text, x);
+    list.appendChild(li);
+  }
+  refreshEmpty();
+}
+
+function refreshEmpty() {
+  const any = $('facts').children.length > 0;
+  $('facts-empty').hidden = any;
+  $('forget-row').hidden = !any && $('summary').hidden;
+}
+
+function say(id, text, bad = false) {
+  const el = $(id); el.textContent = text; el.classList.toggle('bad', bad);
+}
+
+$('forget-all').onclick = async () => {
+  if (!confirm('Forget everything I remember about you? Your conversations stay; only the memory is cleared.')) return;
+  $('forget-all').disabled = true;
+  try { await api.forgetAll(); showMemories({ summary: '', facts: [] }); say('mem-msg', "Done. I've let it all go."); }
+  catch { say('mem-msg', "Couldn't clear it. Try again.", true); }
+  $('forget-all').disabled = false;
+};
+
+const fb = $('fb');
+fb.oninput = () => { $('fb-send').disabled = !fb.value.trim(); };
+$('fb-send').onclick = async () => {
+  $('fb-send').disabled = true;
+  try { await api.sendFeedback(fb.value.trim(), 'you'); fb.value = ''; say('fb-msg', 'Thank you. It really helps.'); }
+  catch { $('fb-send').disabled = false; say('fb-msg', "Couldn't send it. Try again.", true); }
+};
+
+const confirmBox = $('confirm');
+confirmBox.oninput = () => { $('del').disabled = confirmBox.value.trim() !== 'DELETE'; };
+$('del').onclick = async () => {
+  $('del').disabled = true;
+  try { await api.deleteAccount(); gate('Your account and everything in it has been deleted.<br><a href="./index.html">Back to the start</a>'); }
+  catch { $('del').disabled = false; say('del-msg', "Couldn't delete right now. Please try again."); }
+};
+
+$('signout').onclick = () => { api.signOut(); location.href = './index.html'; };
+
+(async () => {
+  if (!api.apiEnabled) { gate('This page needs the backend.<br>Set <b>apiBase</b> in config.js.'); return; }
+  if (!api.isSignedIn()) { gate('Sign in first.<br><a href="./index.html">Go to sign in</a>'); return; }
+  try {
+    showMemories(await api.getMemories());
+    $('main').hidden = false;
+  } catch (e) {
+    if (e.status === 401) { gate('You were signed out.<br><a href="./index.html">Sign in again</a>'); return; }
+    gate("Couldn't load this right now.<br><a href=\"./you.html\">Try again</a>");
+  }
+})();
+</script>
+</body>
+</html>

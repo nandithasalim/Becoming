@@ -300,6 +300,8 @@
   @media (min-width:700px){.sheet{align-items:center}}
   .sheet-card h2{font-size:36px;line-height:1.05;margin:10px 0 8px;color:var(--ink)}
   .sheet-sub{color:var(--soft);font-size:15px;margin:0 0 22px}
+  .si-note{color:var(--soft);font-size:12.5px;line-height:1.55;margin:14px 0 0}
+  .si-note a{color:inherit;text-decoration:underline;text-underline-offset:2px}
   #si-google{min-height:44px;margin-bottom:12px}
   .si-row{display:flex;gap:8px;margin-top:8px}
   .si-row input{flex:1;min-width:0;height:48px;border-radius:999px;border:1px solid #2A2931;background:#0B0B0E;color:var(--ink);padding:0 18px;font:400 15px Inter,sans-serif}
@@ -407,7 +409,7 @@
     </div>
     <button class="linkish" id="seeagain">See your future self again</button>
     <a class="linkish" id="talklink" href="./talk.html" style="display:inline-flex;align-items:center">Talk to your future self</a>
-    <p class="acct" id="acct" hidden>Saved to your account · <button class="linkish" id="signout" type="button">Sign out</button></p>
+    <p class="acct" id="acct" hidden>Saved to your account · <a class="linkish" href="./you.html">Your data</a> · <button class="linkish" id="signout" type="button">Sign out</button></p>
   </div>
   <div class="ask">
     <form id="askf">
@@ -430,6 +432,8 @@
       <div class="si-row"><input id="si-email" type="email" required placeholder="you@example.com" autocomplete="email"><button type="submit">Continue</button></div>
     </form>
     <p class="si-err" id="si-err" role="alert"></p>
+    <p class="si-note">Becoming is for adults (18+). It's a reflection tool, not therapy or medical advice.
+      By continuing you agree to the <a href="./privacy.html" target="_blank" rel="noopener">privacy note</a>.</p>
     <button class="si-later" id="si-later" type="button">Not now</button>
   </div>
 </div>

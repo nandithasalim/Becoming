@@ -32,8 +32,17 @@ class Settings(BaseSettings):
     llm_price_embed_per_m: float = 0.0
     # Also write the JSON log lines to this file (for evals/perf.py). Empty = terminal only.
     log_file: str = ""
+    # Per-user chat limits, so one person can't burn the whole Gemini budget.
+    chat_limit_per_hour: int = 40
+    chat_limit_per_day: int = 200
+    # Comma-separated emails allowed to see GET /admin/stats (usage numbers). Empty = nobody.
+    admin_emails: str = ""
     # Comma-separated list of front-end origins allowed to call the API.
     cors_origins: str = "http://localhost:8000,http://127.0.0.1:8000"
+
+    @property
+    def admin_list(self) -> set[str]:
+        return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
 
     @property
     def cors_list(self) -> list[str]:
