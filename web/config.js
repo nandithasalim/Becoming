@@ -10,6 +10,6 @@ window.FS_CONFIG = LOCAL
     }
   : {
       apiBase: 'https://becoming-api.onrender.com',
-      googleClientId: 757802082133-45hnq800gq2vig1nhlgnh3fib4jvskjs.apps.googleusercontent.com
+      googleClientId: '757802082133-45hnq800gq2vig1nhlgnh3fib4jvskjs.apps.googleusercontent.com', // same as GOOGLE_CLIENT_ID on Render
       devLogin: false,             // never true on the live site
     };
