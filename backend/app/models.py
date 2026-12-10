@@ -1,8 +1,8 @@
 """Database tables."""
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from sqlalchemy import JSON, Column
+from sqlalchemy import JSON, Column, UniqueConstraint
 from sqlmodel import Field, SQLModel
 
 
@@ -131,4 +131,55 @@ class Feedback(SQLModel, table=True):
     user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
     text: str
     page: str = ""
+    created_at: datetime = Field(default_factory=now)
+
+
+# ---------- the journey: a 5-year roadmap, walked one chapter at a time ----------
+
+class Journey(SQLModel, table=True):
+    """One per user: the 5 yearly milestones to 2031, and which one they're on."""
+
+    __tablename__ = "journeys"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True, unique=True)
+    roadmap: list[dict] = Field(default_factory=list, sa_column=Column(JSON, nullable=False))  # [{year,title,goal}]
+    milestone: int = 1                       # 1..5: the milestone being walked now
+    next_status: str = "not_started"         # pre-writing the NEXT milestone's chapters: not_started/writing/ready/failed
+    made_by: str = ""                        # the model, or "template" if the AI failed
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
+class JourneyChapter(SQLModel, table=True):
+    """One chapter of one milestone. Locked until the one before it is finished."""
+
+    __tablename__ = "journey_chapters"
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
+    milestone: int
+    number: int                              # 1.. within its milestone
+    title: str
+    goal: str
+    first_step: str
+    days: int                                # planned length, 14 to 30
+    extra_days: int = 0                      # added when the user asks for more time
+    status: str = "locked"                   # locked / active / done
+    refine_status: str = "not_started"       # rewriting it from real progress before it opens: not_started/writing/ready/failed
+    started_on: date | None = None           # the user's local date when it opened
+    finished_on: date | None = None
+    created_at: datetime = Field(default_factory=now)
+
+
+class ChapterCheckin(SQLModel, table=True):
+    """'I showed up today': at most one per chapter per day."""
+
+    __tablename__ = "chapter_checkins"
+    __table_args__ = (UniqueConstraint("chapter_id", "day", name="uq_checkin_chapter_day"),)
+
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    chapter_id: uuid.UUID = Field(foreign_key="journey_chapters.id", index=True)
+    user_id: uuid.UUID = Field(foreign_key="users.id", index=True)
+    day: date
     created_at: datetime = Field(default_factory=now)

@@ -26,14 +26,17 @@ from . import memory
 from .safety import SafetyChecker, safe_reply
 from .schemas import (
     AnswersIn, AnswersOut, ChatIn, DevLogin, Dream, FeedbackIn, FutureSelfProfileOut,
-    GoogleLogin, MemoriesOut, MemoryFactOut, MeOut, MessageOut, StatsOut, TokenOut, UserOut,
+    GoogleLogin, JourneyDayIn, MemoriesOut, MemoryFactOut, MeOut, MessageOut, StatsOut, TokenOut, UserOut,
 )
 from .stats import usage
 from .story import build_story
-from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 from .db import get_engine, get_session
-from .models import ChatSummary, Feedback, FutureSelf, FutureSelfProfile, MemoryFact, Message, User, now
+from .models import (ChapterCheckin, ChatSummary, Feedback, FutureSelf, FutureSelfProfile, Journey, JourneyChapter,
+                     MemoryFact, Message, User, now)
+from . import journey as J
 from .prompts.chat import CHAT_MAX_TOKENS, CHAT_TEMPERATURE, chat_prompt, chat_system
 
 setup_logging(get_settings().log_file)
@@ -334,6 +337,7 @@ async def chat(
         "values": profile.values,
         "habits": profile.habits,
         "chapters": [c["title"] for c in profile.chapters],
+        "journey": J.chat_context(session, user.id),          # where they are now: milestone, chapter, progress
         "today_note": profile.today_note,
     }
     # 4b. Long-term memory: the running summary + the facts that matter for this message.
@@ -446,10 +450,11 @@ def send_feedback(body: FeedbackIn, user: User = Depends(current_user), session:
 @app.delete("/me", status_code=204)
 def delete_account(user: User = Depends(current_user), session: Session = Depends(get_session)):
     """Delete the account and EVERYTHING stored about the user. Cannot be undone."""
-    for model in (MemoryFact, ChatSummary, Message, Feedback, FutureSelfProfile, FutureSelf):
+    for model in (MemoryFact, ChatSummary, Message, Feedback, ChapterCheckin, JourneyChapter, Journey,
+                  FutureSelfProfile, FutureSelf):
         for row in session.exec(select(model).where(model.user_id == user.id)).all():
             session.delete(row)
-    session.flush()                                      # children first, so foreign keys never complain
+        session.flush()                                  # children first, so foreign keys never complain
     session.delete(user)
     session.commit()
     event(log, "account_deleted")
@@ -464,3 +469,81 @@ def admin_stats(user: User = Depends(current_user), session: Session = Depends(g
     if user.email.lower() not in settings.admin_list:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")   # don't reveal that it exists
     return StatsOut(**usage(session))
+
+
+# ---------- the journey: roadmap to 2031, one chapter at a time (see journey.py) ----------
+
+def journey_inputs(session: Session, user: User) -> tuple[dict, FutureSelfProfile]:
+    fs = find_future_self(session, user)
+    profile = session.exec(select(FutureSelfProfile).where(FutureSelfProfile.user_id == user.id)).first()
+    if fs is None or profile is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Meet your future self first")
+    return answers_out(fs).model_dump(exclude={"dream_done", "updated_at"}), profile
+
+
+@app.get("/me/journey")
+async def get_journey(today: str | None = None, user: User = Depends(current_user),
+                      session: Session = Depends(get_session), llm: LLM = Depends(get_llm)):
+    """The roadmap, this milestone's chapters, and today's progress. Writes the journey the first time."""
+    answers, profile = journey_inputs(session, user)
+    day = J.user_today(parse_day(today))
+    if session.exec(select(Journey).where(Journey.user_id == user.id)).first() is None:
+        await J.create_journey(session, llm, user.id, answers, profile, day)
+    return J.view(session, user.id, day)
+
+
+@app.post("/me/journey/checkin")
+def journey_checkin(body: JourneyDayIn, user: User = Depends(current_user),
+                    session: Session = Depends(get_session), llm: LLM = Depends(get_llm)):
+    """'I showed up today' (done=true) or undo it (done=false). At most one tick per day."""
+    answers, _ = journey_inputs(session, user)
+    day = J.user_today(body.today)
+    ch = J.current_chapter(session, user.id)
+    if ch is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No chapter to check in to")
+    existing = session.exec(select(ChapterCheckin).where(ChapterCheckin.chapter_id == ch.id,
+                                                         ChapterCheckin.day == day)).first()
+    if body.done and existing is None:
+        session.add(ChapterCheckin(chapter_id=ch.id, user_id=user.id, day=day))
+        try:
+            session.commit()
+        except Exception:                                # a double tap: the other request already saved it
+            session.rollback()
+        event(log, "checkin", day=J.day_number(ch, day))
+    elif not body.done and existing is not None:
+        session.delete(existing)
+        session.commit()
+    result = J.view(session, user.id, day)
+    # after the reply: if the chapter is ~70% through, write what comes next (the user never waits)
+    return JSONResponse(jsonable_encoder(result),
+                        background=BackgroundTask(J.prepare_next, llm, user.id, answers, day))
+
+
+@app.post("/me/journey/next")
+async def journey_next(body: JourneyDayIn, user: User = Depends(current_user),
+                       session: Session = Depends(get_session), llm: LLM = Depends(get_llm)):
+    """Finish the current chapter (its days must be up) and open the next one."""
+    answers, _ = journey_inputs(session, user)
+    day = J.user_today(body.today)
+    result = await J.move_on(session, llm, user.id, answers, day)
+    if not result["ok"]:
+        raise HTTPException(status.HTTP_409_CONFLICT,
+                            "This chapter isn't over yet" if result["reason"] == "too_early" else "No chapter to finish")
+    return J.view(session, user.id, day)
+
+
+@app.post("/me/journey/extend")
+def journey_extend(body: JourneyDayIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """7 more days for the current chapter (up to 21 extra)."""
+    journey_inputs(session, user)
+    if not J.extend(session, user.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "This chapter can't be extended further")
+    return J.view(session, user.id, J.user_today(body.today))
+
+
+def parse_day(text: str | None):
+    from datetime import date as _date
+    try:
+        return _date.fromisoformat(text) if text else None
+    except ValueError:
+        return None

@@ -1,6 +1,6 @@
 """Request and response shapes for the API, with the answer rules."""
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, field_validator
@@ -181,3 +181,8 @@ class StatsOut(BaseModel):
     came_back_after_7d: float | None
     crisis_replies: int
     feedback: int
+
+
+class JourneyDayIn(BaseModel):
+    today: date | None = None        # the user's local date (YYYY-MM-DD); the server checks it's within a day
+    done: bool = True                # for check-ins: false undoes today's tick
