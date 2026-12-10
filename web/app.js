@@ -530,6 +530,7 @@ async function persist() {
   try {
     await api.saveAnswers(finalAnswers());
     $('acct').hidden = false;
+    loadJourney();
   } catch (e) {
     if (e.status === 401) openSignIn();
     else console.warn('Could not save answers', e);
@@ -559,6 +560,7 @@ $('signout').addEventListener('click', () => { api.signOut(); location.href = '.
   loadAnswers({ ...me.answers, dream: me.answers.dream_done ? me.answers : null });
   document.documentElement.classList.add('back');
   fillHome(); show('home'); $('acct').hidden = false;
+  loadJourney();
 })();
 
 function fillHome() {
@@ -574,10 +576,109 @@ function fillHome() {
 }
 $('seeagain').addEventListener('click', reveal);
 let done = false;
-$('chk').addEventListener('click', () => {
+$('chk').addEventListener('click', async () => {
+  if (journeyOn) {                                    // with an account: the tick is saved to the chapter
+    const want = $('chk').getAttribute('aria-pressed') !== 'true';
+    $('chk').setAttribute('aria-pressed', String(want));
+    try { renderJourney(await api.checkin(want), want); }
+    catch { $('chk').setAttribute('aria-pressed', String(!want)); $('why').textContent = "Couldn't save that. Try again."; }
+    return;
+  }
   done = !done; $('chk').setAttribute('aria-pressed', String(done));
   $('why').textContent = done ? "That's it. That's exactly what I did. See you tomorrow." : "Small, daily, unglamorous. That's how I got here.";
 });
+
+// ================= the journey: the real chapter, from the backend =================
+
+let journeyOn = false;
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+
+async function loadJourney() {
+  if (!api.apiEnabled || !api.isSignedIn()) return;
+  try {
+    await api.getFutureSelf();                         // makes the profile the first time (cached after)
+    renderJourney(await api.getJourney());
+  } catch (e) {
+    console.warn('Journey not available yet', e);      // the placeholder chapter stays: nothing breaks
+  }
+}
+
+function renderJourney(j, justTicked = false) {
+  journeyOn = true;
+  const chapterBox = document.querySelector('#home .chapter');
+  let end = $('chapter-end');
+  if (!end) {
+    end = document.createElement('div'); end.id = 'chapter-end';
+    end.style.cssText = 'margin-top:18px;display:flex;flex-direction:column;gap:12px';
+    chapterBox.appendChild(end);
+  }
+  end.innerHTML = '';
+
+  if (j.complete || !j.current) {
+    document.querySelector('#home .top .label').textContent = 'Complete';
+    document.querySelector('#home .chapter .ct').textContent = 'You walked the whole road.';
+    $('dcount').textContent = ''; $('days').innerHTML = '';
+    return;
+  }
+  const c = j.current;
+  const m = j.roadmap[j.milestone - 1];
+  document.querySelector('#home .top .label').textContent = `Chapter ${ROMAN[c.number - 1] || c.number}`;
+  document.querySelector('#home .chapter .ct').textContent = `${ROMAN[c.number - 1] || c.number} · ${c.title}`;
+  $('dcount').textContent = `Day ${c.day} of ${c.days_total}`;
+
+  // one bar per day; filled = a day they showed up
+  const days = $('days');
+  days.style.gridTemplateColumns = `repeat(${Math.min(c.days_total, 15)}, minmax(0, 1fr))`;
+  days.innerHTML = '';
+  const ticked = new Set(c.ticked_days);
+  const start = new Date(); start.setDate(start.getDate() - (c.day - 1));
+  for (let i = 0; i < c.days_total; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const bar = document.createElement('i');
+    if (ticked.has(iso)) bar.className = 'f';
+    days.appendChild(bar);
+  }
+
+  $('task').textContent = c.first_step;
+  $('chk').setAttribute('aria-pressed', String(c.today_done));
+  $('why').textContent = c.today_done
+    ? (justTicked ? "That's it. That's exactly what I did. See you tomorrow." : `Done for today. ${c.goal}`)
+    : c.goal;
+
+  const line = document.createElement('p');
+  line.className = 'date';
+  line.style.margin = '0';
+  line.textContent = `${m.year} · ${m.title}  ·  chapter ${c.number} of ${c.of}`;
+  end.appendChild(line);
+
+  if (c.can_move_on) {                                 // the chapter's days are up: a gentle check-in, never a fail
+    const msg = document.createElement('p');
+    msg.className = 'why';
+    msg.style.margin = '0';
+    msg.textContent = c.doing_well
+      ? `You showed up ${c.shown_up} of ${c.days_total} days. I'm proud of you. Ready for the next chapter?`
+      : `You showed up ${c.shown_up} of ${c.days_total} days. That's okay, really. Want a little more time, or shall we keep going?`;
+    end.appendChild(msg);
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:16px;flex-wrap:wrap;align-items:center';
+    const nextBtn = document.createElement('button');
+    nextBtn.className = 'linkish'; nextBtn.type = 'button';
+    nextBtn.textContent = c.doing_well ? 'Open the next chapter' : 'Keep going';
+    nextBtn.onclick = async () => {
+      nextBtn.disabled = true; nextBtn.textContent = 'Writing your next chapter…';
+      try { renderJourney(await api.nextChapter()); } catch { nextBtn.disabled = false; nextBtn.textContent = 'Try again'; }
+    };
+    row.appendChild(nextBtn);
+    if (!c.doing_well && c.can_extend) {
+      const more = document.createElement('button');
+      more.className = 'linkish'; more.type = 'button'; more.textContent = '7 more days';
+      more.onclick = async () => { more.disabled = true; try { renderJourney(await api.extendChapter()); } catch { more.disabled = false; } };
+      row.appendChild(more);
+    }
+    end.appendChild(row);
+  }
+}
 $('askf').addEventListener('submit', (e) => {
   e.preventDefault(); const v = $('q').value.trim(); if (!v) return;
   // with an account, the question opens the real conversation with future you

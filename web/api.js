@@ -90,6 +90,22 @@ export async function streamChat(message, onText) {
   throw Object.assign(new Error('The signal dropped before the reply finished.'), { stream: true });
 }
 
+/** The user's own calendar date (YYYY-MM-DD): chapters count days the way the user lives them. */
+export function localDate() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** The journey: { milestone, roadmap:[{year,title,goal,state}], chapters:[{number,title,state}], current, complete }.
+ *  The first call writes it (can take a few seconds). */
+export const getJourney = () => call(`/me/journey?today=${localDate()}`);
+/** "I showed up today" (done = true) or undo it (false). */
+export const checkin = (done = true) => call('/me/journey/checkin', { method: 'POST', body: { today: localDate(), done } });
+/** Finish the current chapter (its days must be up) and open the next one. */
+export const nextChapter = () => call('/me/journey/next', { method: 'POST', body: { today: localDate() } });
+/** 7 more days for the current chapter. */
+export const extendChapter = () => call('/me/journey/extend', { method: 'POST', body: { today: localDate() } });
+
 /** What future-you remembers: { summary, facts: [{ id, text, created_at }] }. */
 export const getMemories = () => call('/me/memories');
 export const forgetFact = (id) => call(`/me/memories/${encodeURIComponent(id)}`, { method: 'DELETE' });

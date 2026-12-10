@@ -49,7 +49,7 @@ export function toBody(a) {
 export function goReveal(a, from) {
   const f = toBody(a);
   const p = new URLSearchParams({ n: f.display_name, role: f.role, place: f.place, feel: f.feel, a: b64(f), from });
-  location.href = './reveal.html?' + p.toString();
+  location.replace('./reveal.html?' + p.toString());   // so Back from the reveal goes to the main page, not back into the chat
 }
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));

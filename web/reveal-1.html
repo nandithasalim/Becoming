@@ -292,7 +292,7 @@ requestAnimationFrame(frame);
 if (FIXED !== null) { const wait = () => figure ? frame() : setTimeout(wait, 50); wait(); }
 
 // ---------- buttons + hand-off back to the app ----------
-const back = (k) => { const p = new URLSearchParams(Q); p.set(k, '1'); p.delete('t'); location.href = './index.html?' + p.toString(); };
+const back = (k) => { const p = new URLSearchParams(Q); p.set(k, '1'); p.delete('t'); location.href = './home.html?' + p.toString(); };
 $('replay').addEventListener('click', () => { t0 = performance.now(); tapAt = -99; });
 $('edit').addEventListener('click', () => back('ask'));
 $('start').addEventListener('click', () => { tapAt = now(); $('start').textContent = 'Chapter 1 begins tomorrow'; setTimeout(() => back('home'), 1300); });

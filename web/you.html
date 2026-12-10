@@ -180,12 +180,12 @@ $('signout').onclick = () => { api.signOut(); location.href = './index.html'; };
 
 (async () => {
   if (!api.apiEnabled) { gate('This page needs the backend.<br>Set <b>apiBase</b> in config.js.'); return; }
-  if (!api.isSignedIn()) { gate('Sign in first.<br><a href="./index.html">Go to sign in</a>'); return; }
+  if (!api.isSignedIn()) { gate('Sign in first.<br><a href="./home.html">Go to sign in</a>'); return; }
   try {
     showMemories(await api.getMemories());
     $('main').hidden = false;
   } catch (e) {
-    if (e.status === 401) { gate('You were signed out.<br><a href="./index.html">Sign in again</a>'); return; }
+    if (e.status === 401) { gate('You were signed out.<br><a href="./home.html">Sign in again</a>'); return; }
     gate("Couldn't load this right now.<br><a href=\"./you.html\">Try again</a>");
   }
 })();

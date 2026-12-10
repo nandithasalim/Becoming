@@ -351,7 +351,7 @@ async function talk(text) {
   } catch (e) {
     line.el.classList.remove('live'); line.el.classList.add('cut');
     mood(''); body.classList.add('lost');
-    if (e.status === 401) { gate('You were signed out.<br><a href="./index.html">Sign in again</a>'); busy = false; return; }
+    if (e.status === 401) { gate('You were signed out.<br><a href="./home.html">Sign in again</a>'); busy = false; return; }
     if (e.status === 429) {                       // the per-user limit: a gentle pause, not an error
       body.classList.remove('lost'); status('Resting · 2031');
       stamp(e.message || "Let's slow down for a bit.", 'bad');
@@ -370,12 +370,12 @@ async function talk(text) {
 // ---------- opening the channel ----------
 (async () => {
   if (!api.apiEnabled) { gate('Talking to your future self needs the backend.<br>Set <b>apiBase</b> in config.js.'); return; }
-  if (!api.isSignedIn()) { gate('Sign in first, so your future self knows it\'s you.<br><a href="./index.html">Go to sign in</a>'); return; }
+  if (!api.isSignedIn()) { gate('Sign in first, so your future self knows it\'s you.<br><a href="./home.html">Go to sign in</a>'); return; }
 
   let me, profile, past;
   try {
     me = await api.getMe();
-    if (!me) { gate('You were signed out.<br><a href="./index.html">Sign in again</a>'); return; }
+    if (!me) { gate('You were signed out.<br><a href="./home.html">Sign in again</a>'); return; }
     if (!me.answers) { gate('Your future self hasn\'t met you yet.<br><a href="./index.html">Answer a few questions</a>'); return; }
     profile = await api.getFutureSelf();
     past = await api.getMessages();

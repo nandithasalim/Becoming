@@ -55,6 +55,9 @@
   .touch{font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;color:rgba(244,240,255,.32);margin:14px 0 0}
   body:not(.wide) .acts{margin-top:16px}
   @media (prefers-reduced-motion:reduce){.w,.acts{transition:none}.primary{animation:none}}
+  .rhome{position:fixed;left:18px;top:max(16px,env(safe-area-inset-top));z-index:40;display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 15px 0 10px;border-radius:999px;
+    text-decoration:none;font:500 13px/1 Inter,system-ui,sans-serif;color:rgba(255,255,255,.85);background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(10px);transition:background .25s,color .25s}
+  .rhome:hover{background:#F1E3C4;color:#2a1512}
 </style>
 </head>
 <body>
@@ -63,6 +66,7 @@
 <div class="arrive" id="arrive" aria-hidden="true"></div>
 <div class="fail" id="fail">This needs a browser with WebGL. Try opening it in Chrome.</div>
 
+<a class="rhome" href="./index.html" onclick="event.preventDefault();location.replace(this.href)" aria-label="Go to the main page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>Home</a>
 <section class="story" aria-live="polite">
   <p class="eb" id="eb">This is who you become</p>
   <p class="name" id="nm"></p>
@@ -300,7 +304,7 @@ requestAnimationFrame(frame);
 if (FIXED !== null) { const wait = () => figure ? frame() : setTimeout(wait, 50); wait(); }
 
 // ---------- buttons + hand-off back to the app ----------
-const back = (k) => { const p = new URLSearchParams(Q); p.set(k, '1'); p.delete('t'); location.href = './index.html?' + p.toString(); };
+const back = (k) => { const p = new URLSearchParams(Q); p.set(k, '1'); p.delete('t'); location.href = './home.html?' + p.toString(); };
 $('replay').addEventListener('click', () => { t0 = performance.now(); tapAt = -99; });
 $('edit').addEventListener('click', () => back('ask'));
 $('start').addEventListener('click', () => { tapAt = now(); $('start').textContent = 'Chapter 1 begins tomorrow'; setTimeout(() => back('home'), 1300); });
